@@ -1,0 +1,53 @@
+# For Intel graphics (/dev/dri) and an Intel NPU. Tested on a Core Ultra 7 255H
+# with Arc 140T graphics.
+name: voice
+
+services:
+  ollama:
+    image: ollama/ollama:0.40.25
+    container_name: voice-ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_IGPU_ENABLE: "1"
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_CONTEXT_LENGTH: "8192"
+    devices:
+      - /dev/dri:/dev/dri
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+
+  # Needs an Intel NPU, which shows up as /dev/accel/accel0. Without one, use the
+  # whisper service from compose.yaml instead.
+  parakeet:
+    image: ghcr.io/cibernox/wyoming-parakeet-on-intel-npu:latest
+    container_name: voice-parakeet
+    restart: unless-stopped
+    environment:
+      LANGUAGE: en
+      DEVICE: NPU
+    devices:
+      - /dev/accel/accel0:/dev/accel/accel0
+    ports:
+      - "10300:10300"
+    volumes:
+      - parakeet:/data
+    # Compiling for the NPU briefly peaks at 6-10 GB.
+    mem_limit: 12g
+
+  piper:
+    image: rhasspy/wyoming-piper:2.5.7
+    container_name: voice-piper
+    restart: unless-stopped
+    command: ["--voice", "en_US-lessac-medium"]
+    ports:
+      - "10200:10200"
+    volumes:
+      - piper:/data
+
+volumes:
+  ollama:
+  parakeet:
+  piper:

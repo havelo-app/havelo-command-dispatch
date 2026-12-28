@@ -1,0 +1,45 @@
+# Runs on any computer with Docker, using only the processor.
+# With Intel graphics, use compose.intel.yaml: it answers much sooner.
+name: voice
+
+services:
+  # Understands the requests.
+  ollama:
+    image: ollama/ollama:0.40.25
+    container_name: voice-ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_CONTEXT_LENGTH: "8192"
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+
+  # Turns speech into text. Not needed for typing, or if Home Assistant has one.
+  whisper:
+    image: rhasspy/wyoming-whisper:3.13.0
+    container_name: voice-whisper
+    restart: unless-stopped
+    command: ["--language", "en"]
+    ports:
+      - "10300:10300"
+    volumes:
+      - whisper:/data
+
+  # Reads the replies aloud. Not needed for typing, or if Home Assistant has one.
+  piper:
+    image: rhasspy/wyoming-piper:2.5.7
+    container_name: voice-piper
+    restart: unless-stopped
+    command: ["--voice", "en_US-lessac-medium"]
+    ports:
+      - "10200:10200"
+    volumes:
+      - piper:/data
+
+volumes:
+  ollama:
+  whisper:
+  piper:
