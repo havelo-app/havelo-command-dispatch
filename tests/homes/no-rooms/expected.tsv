@@ -1,0 +1,13 @@
+turn on all the lights	Turned on all the lights.	Floor Lamp off->100%, Cooker Hood off->100%, Bedside Lamp off->100%, Box Room Light off->100%, Landing off->100%, Fairy Lights off->100%
+turn off every light except the landing	Turned off the lights except Landing.	Lounge Ceiling Light 78%->off, Worktop Lights 100%->off, Ceiling 50%->off
+fairy lights on please	Turned on the light	Fairy Lights off->100%
+is the kettle on	No, off	
+it's freezing in here	Which thermostat: Downstairs Heating or Radiator?	
+pause the music	Paused Kitchen Speaker.	Kitchen Speaker playing 40%->paused 40%
+what's the temperature	Downstairs Heating is set to heat to 19°, and it's 18° now. Radiator is set to heat to 17°, and it's 18° now.	
+is anything still on	Ceiling, Lounge Ceiling Light, Worktop Lights, Airing Cupboard Socket, Kitchen Speaker and Telly are on.	
+will it rain tomorrow	I can't see the weather. Expose a weather entity to Assist in Home Assistant first.	
+what's the weather like	I can't see the weather. Expose a weather entity to Assist in Home Assistant first.	
+tell me a joke	Sure! Here’s a quick one for you: Why don’t skeletons fight each other? Because they don’t have the guts.	
+it's too dark	Which lights?	
+turn on every light except the landing	Turned on the lights except Landing.	Floor Lamp off->100%, Cooker Hood off->100%, Bedside Lamp off->100%, Box Room Light off->100%, Fairy Lights off->100%

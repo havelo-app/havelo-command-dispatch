@@ -1,0 +1,111 @@
+is it going to rain tomorrow	There's an 80% chance of rain tomorrow, starting around 2 PM.	
+do I need a brolly later	There's a 10% chance of rain today.	
+what's the weather like	21.1 °C and raining	
+what's it like out	It's raining and 21° outside.	
+will it snow at the weekend	No snow expected from today to tomorrow.	
+how cold will it get tonight	It'll get down to 13° tonight.	
+is it cold in the lounge	It's 18° in the Lounge.	
+is it cold outside	It's 21° outside.	
+what's the temperature in the kitchen	It's 20° in the Kitchen.	
+how humid is it in the lounge	It's 52% humidity in the Lounge.	
+set the heating to 21.5	Set Downstairs Heating to 21.5°.	Downstairs Heating heat 19->heat 21.5
+set downstairs heating to 15 degrees	Temperature set to 15 degrees	Downstairs Heating heat 19->heat 15.0
+turn the heating up 3 degrees downstairs	Set Downstairs Heating to 22°.	Downstairs Heating heat 19->heat 22.0
+it's a bit chilly in the lounge, warm it up	Set Downstairs Heating to 20°.	Downstairs Heating heat 19->heat 20.0
+make tom's room warmer	Set Radiator to 18°.	Radiator heat 17->heat 18.0
+open the lounge curtains	Opening	
+draw the curtains in tom's room	Blackout Blind is closed already.	
+tom's room is too bright	Dimmed the lights in Tom's Room.	Bedside Lamp 50%->25%, Ceiling 50%->25%
+open the driveway gate	I can't open, close or lock doors.	
+is the back door open	Back Door is open.	
+turn everything off in the kitchen	Turned off the lights in the Kitchen. Turned off Kitchen Speaker.	Worktop Lights 100%->off, Kitchen Speaker playing 40%->off 0%
+put the kettle on	Turned on Kettle.	Kettle off->on
+switch the telly off	Turned off the media player	Telly on 30%->off 0%
+it's too loud in the kitchen	Turned down Kitchen Speaker.	Kitchen Speaker playing 40%->playing 30%
+are any lights on	5 lights are on: 2 in Tom's Room, 1 in the Upstairs Landing, 1 in the Lounge and 1 in the Kitchen.	
+turn off all the lights except the landing	Turned off the lights outside the Upstairs Landing.	Lounge Ceiling Light 78%->off, Worktop Lights 100%->off, Bedside Lamp 50%->off, Ceiling 50%->off
+fairy lights on please	Turned on the light	Fairy Lights off->100%
+send henry out to clean	Started Henry.	Henry docked->cleaning
+add teabags to the shopping list	Added teabags	Shopping list 0->1
+what can you do	I can control lights, shades, switches, thermostats, TVs and speakers, the vacuum and your lists, and answer questions about your home and the weather.	
+who wrote hamlet	William Shakespeare wrote Hamlet. It’s one of his most famous tragedies.	
+set the lounge heating to 21.5	Set Downstairs Heating to 21.5°.	Downstairs Heating heat 19->heat 21.5
+turn on all the lights except the landing	Turned on the lights outside the Upstairs Landing.	Floor Lamp off->100%, Cooker Hood off->100%, Box Room Light off->100%, Fairy Lights off->100%
+turn off all the lights except the kitchen	Turned off the lights outside the Kitchen.	Lounge Ceiling Light 78%->off, Bedside Lamp 50%->off, Ceiling 50%->off, Landing 50%->off
+turn on every light in the house	Turned on all the lights.	Floor Lamp off->100%, Cooker Hood off->100%, Box Room Light off->100%, Fairy Lights off->100%
+turn off every light except the floor lamp	Turned off the lights except Floor Lamp.	Lounge Ceiling Light 78%->off, Worktop Lights 100%->off, Bedside Lamp 50%->off, Ceiling 50%->off, Landing 50%->off
+turn off all the lights but keep the worktop lights on	Turned off the lights except Worktop Lights.	Lounge Ceiling Light 78%->off, Bedside Lamp 50%->off, Ceiling 50%->off, Landing 50%->off
+pop the fairy lights on would you	Turned on Fairy Lights.	Fairy Lights off->100%
+box room light on	Turned on the light	Box Room Light off->100%
+toms bedside lamp is far too bright for him to drop off turn it right down	Set Bedside Lamp to 10%.	Bedside Lamp 50%->10%
+open toms blackout blind its time he was up	Opened Blackout Blind.	Blackout Blind 0%->100%
+right were off out can you knock all the lights off	Turned off all the lights.	Lounge Ceiling Light 78%->off, Worktop Lights 100%->off, Bedside Lamp 50%->off, Ceiling 50%->off, Landing 50%->off
+stick the kettle on im gasping	Turned on Kettle.	Kettle off->on
+can you set the heating downstairs to twenty one please	Set Downstairs Heating to 21°.	Downstairs Heating heat 19->heat 21.0
+toms away at his nans turn the radiator off in his room	Turned off Radiator.	Radiator heat 17->off 17
+turn the telly down to twenty percent	Volume set	Telly on 30%->on 20%
+has henry gone back to his dock	Henry is docked.	
+whats left on the shopping list	Shopping: Bread, Coffee, Bananas.	
+did i leave the back door open	Back Door is open.	
+whats it doing outside	It's raining and 21° outside.	
+the delivery mans here open the gate for him would you	I can't open, close or lock doors.	
+put the fan on in the lounge	I didn't find any fans in the Lounge.	
+put the floor lamp on in the lounge and turn the big light off	Turned on Floor Lamp. Turned off Lounge Ceiling Light.	Lounge Ceiling Light 78%->off, Floor Lamp off->100%
+put the light on over the cooker please	Turned on Cooker Hood.	Cooker Hood off->100%
+drop the landing light to ten percent	Set Landing to 10%.	Landing 50%->10%
+i cant see my crossword in the lounge could you turn the ceiling light up full love	Set Lounge Ceiling Light to 100%.	Lounge Ceiling Light 78%->100%
+draw the curtains in the lounge would you its getting dark	Closed Lounge Curtains.	Lounge Curtains 100%->0%
+which lights have been left on	5 lights are on: Bedside Lamp, Ceiling, Landing, Lounge Ceiling Light and Worktop Lights.	
+you can turn the airing cupboard socket off now the towels are dry	Turned off Airing Cupboard Socket.	Airing Cupboard Socket on->off
+its like an oven in toms room turn the radiator down a bit	Set Radiator to 16°.	Radiator heat 17->heat 16.0
+have we got the heating on downstairs	Downstairs Heating is set to heat to 19°, and it's 18° now.	
+ooh what tune is this in the kitchen	So What is playing on Kitchen Speaker.	
+get henry to give upstairs a quick going over	Started Henry.	Henry docked->cleaning
+chuck some washing up liquid on the shopping list	Added washing up liquid.	Shopping 3->4
+is the freezer still cold enough do you think	Freezer Temperature is -18.5°C.	
+will i want my brolly if im nipping to the shops now	It's raining right now.	
+lock the back door for me im already in bed	I can't open, close or lock doors.	
+switch the loft light on im going up for the suitcases	I don't know where the loft is. Which room?	
+switch the kitchen speaker off and the worktop lights as well ta	Turned off Worktop Lights. Turned off Kitchen Speaker.	Worktop Lights 100%->off, Kitchen Speaker playing 40%->off 0%
+landing lights blinding me take it down to ten percent	Set Landing to 10%.	Landing 50%->10%
+toms nodded off with them all on get his lights would you	Turned off the lights in Tom's Room.	Bedside Lamp 50%->off, Ceiling 50%->off
+big light off in the lounge and stick the lamp on instead	Turned off Lounge Ceiling Light. Turned on Floor Lamp.	Lounge Ceiling Light 78%->off, Floor Lamp off->100%
+it's getting dark and people can see right in draw the lounge curtains	Closed Lounge Curtains.	Lounge Curtains 100%->0%
+theres a delivery bloke stuck outside open the driveway gate for him	I can't open, close or lock doors.	
+kettle on	Turned on the switch	Kettle off->on
+blooming freezing down here whack the heating up to twenty one	Set Downstairs Heating to 21°.	Downstairs Heating heat 19->heat 21.0
+my sisters stopping over tonight can you get the box room nice and warm	I didn't find a thermostat in the Box Room. Which one: Downstairs Heating or Radiator?	
+tellys a bit loud	Turned down Telly.	Telly on 30%->on 20%
+can henry have a go round upstairs its covered in cat hair	Started Henry.	Henry docked->cleaning
+teabags and a packet of hob nobs on the shopping please	Added teabags and packet of hob nobs.	Shopping 3->5
+what temperatures the freezer at	Freezer Temperature is -18.5°C.	
+is it still chucking it down	It's raining right now.	
+right im off up telly off music off in the kitchen and drop toms radiator to sixteen oh and leave the landing light as it is	Turned off Kitchen Speaker. Set Radiator to 16°. Turned off Telly.	Radiator heat 17->heat 16.0, Telly on 30%->off 0%, Kitchen Speaker playing 40%->off 0%
+get the main one off in the lounge i only want the lamp	Turned off Lounge Ceiling Light.	Lounge Ceiling Light 78%->off
+light over the cooker please	Turned on Cooker Hood.	Cooker Hood off->100%
+toms reading by his bed so turn the top light off in his room	Turned off Ceiling.	Ceiling 50%->off
+kitchen lights off	Turned off the lights	Worktop Lights 100%->off
+do the light in the lounge would you	Turned on the lights in the Lounge.	Floor Lamp off->100%
+turn the music off in the kitchen but leave the telly on	Paused Kitchen Speaker.	Kitchen Speaker playing 40%->paused 40%
+boil some water in the kitchen	Do you mean Kettle?	
+turn the bedside lamp on in toms room and shut his blind	Bedside Lamp is on already. Blackout Blind is closed already.	
+leave the lounge as it is but turn the kitchen lights off	Turned off the lights in the Kitchen.	Worktop Lights 100%->off
+turn the heating down to eighteen and stop the kitchen music	Which thermostat: Downstairs Heating or Radiator? Paused Kitchen Speaker.	Kitchen Speaker playing 40%->paused 40%
+just got in and im drenched stick the kettle on and put the fairy lights on	Turned on Fairy Lights. Turned on Kettle.	Fairy Lights off->100%, Kettle off->on
+its a bit bright in here take the lounge light down to about a quarter	Set Lounge Ceiling Light to 25%.	Lounge Ceiling Light 78%->25%
+have i left the back door open theres a right draught in here	Back Door is open.	
+toms full of cold can you put his radiator up to twenty	Set Radiator to 20°.	Radiator heat 17->heat 20.0
+draw the curtains would you its bean dark for ages and the whole street can see in	Closed all the shades.	Lounge Curtains 100%->0%
+the landings covered in fluff get henry to give it a going over	Started Henry.	Henry docked->cleaning
+the delivery blokes outside can you open the gate for him	I can't open, close or lock doors.	
+pop the light on over the cooker love i cant see if these sausages are done	Turned on Cooker Hood.	Cooker Hood off->100%
+do i need a brolly if i nip to the shops	It's raining right now.	
+tellys blaring turn it down a bit your nans on the phone	Turned down Telly.	Telly on 30%->on 20%
+the towels are done now so switch off the airing cupboard	Turned off Airing Cupboard Socket.	Airing Cupboard Socket on->off
+put the light on in the loft im just going up the ladder	I don't know where the loft is. Which room?	
+is the freezer alright its making a funny noise how cold is it in there	Freezer Temperature is -18.5°C.	
+toms nodded off turn his big light off but leave the little lamp on for him	Turned off Ceiling.	Ceiling 50%->off
+its brass monkeys down here stick the heating up a bit	Set Downstairs Heating to 20°.	Downstairs Heating heat 19->heat 20.0
+we are nearly out of loo roll and teabags pop them on the shopping list for me	Added loo roll and teabags.	Shopping 3->5
+right time tom was up open his blind all the way please	Opened Blackout Blind.	Blackout Blind 0%->100%
+right im off up to bed telly off lounge light off and knock the music off in the kitchen ta	Turned off the lights in the Lounge. Turned off Telly. Nothing is playing in the Lounge. Paused Kitchen Speaker.	Lounge Ceiling Light 78%->off, Telly on 30%->off 0%, Kitchen Speaker playing 40%->paused 40%

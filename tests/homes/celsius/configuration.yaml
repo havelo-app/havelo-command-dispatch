@@ -1,0 +1,11 @@
+homeassistant:
+  name: Home
+  time_zone: Europe/London
+  unit_system: metric
+api:
+config:
+frontend:
+assist_pipeline:
+conversation:
+websocket_api:
+mqtt:

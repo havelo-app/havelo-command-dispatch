@@ -1,0 +1,322 @@
+[
+ {
+  "id": "light.lounge_ceiling",
+  "domain": "light",
+  "name": "Lounge Ceiling Light",
+  "area": "Lounge",
+  "state": "on",
+  "x": true,
+  "attrs": {
+   "brightness": "200"
+  },
+  "seg": false
+ },
+ {
+  "id": "light.lounge_floor_lamp",
+  "domain": "light",
+  "name": "Floor Lamp",
+  "area": "Lounge",
+  "state": "off",
+  "x": true,
+  "attrs": {},
+  "seg": false
+ },
+ {
+  "id": "light.cooker_hood",
+  "domain": "light",
+  "name": "Cooker Hood",
+  "area": "Kitchen",
+  "state": "off",
+  "x": true,
+  "attrs": {},
+  "seg": false
+ },
+ {
+  "id": "light.worktop",
+  "domain": "light",
+  "name": "Worktop Lights",
+  "area": "Kitchen",
+  "state": "on",
+  "x": true,
+  "attrs": {
+   "brightness": "255"
+  },
+  "seg": false
+ },
+ {
+  "id": "light.toms_bedside",
+  "domain": "light",
+  "name": "Bedside Lamp",
+  "area": "Tom's Room",
+  "state": "on",
+  "x": true,
+  "attrs": {
+   "brightness": "128"
+  },
+  "seg": false
+ },
+ {
+  "id": "light.toms_ceiling",
+  "domain": "light",
+  "name": "Ceiling",
+  "area": "Tom's Room",
+  "state": "on",
+  "x": true,
+  "attrs": {
+   "brightness": "128"
+  },
+  "seg": false
+ },
+ {
+  "id": "light.box_room",
+  "domain": "light",
+  "name": "Box Room Light",
+  "area": "Box Room",
+  "state": "off",
+  "x": true,
+  "attrs": {},
+  "seg": false
+ },
+ {
+  "id": "light.landing",
+  "domain": "light",
+  "name": "Landing",
+  "area": "Upstairs Landing",
+  "state": "on",
+  "x": true,
+  "attrs": {
+   "brightness": "128"
+  },
+  "seg": false
+ },
+ {
+  "id": "light.fairy_lights",
+  "domain": "light",
+  "name": "Fairy Lights",
+  "area": null,
+  "state": "off",
+  "x": true,
+  "attrs": {},
+  "seg": false
+ },
+ {
+  "id": "cover.lounge_curtains",
+  "domain": "cover",
+  "name": "Lounge Curtains",
+  "area": "Lounge",
+  "state": "open",
+  "x": true,
+  "attrs": {
+   "device_class": "curtain",
+   "current_position": "100"
+  },
+  "seg": false
+ },
+ {
+  "id": "cover.toms_blackout",
+  "domain": "cover",
+  "name": "Blackout Blind",
+  "area": "Tom's Room",
+  "state": "closed",
+  "x": true,
+  "attrs": {
+   "device_class": "blind",
+   "current_position": "0"
+  },
+  "seg": false
+ },
+ {
+  "id": "cover.gate",
+  "domain": "cover",
+  "name": "Driveway Gate",
+  "area": "Drive",
+  "state": "closed",
+  "x": true,
+  "attrs": {
+   "device_class": "gate",
+   "current_position": "0"
+  },
+  "seg": false
+ },
+ {
+  "id": "switch.kettle",
+  "domain": "switch",
+  "name": "Kettle",
+  "area": "Kitchen",
+  "state": "off",
+  "x": true,
+  "attrs": {},
+  "seg": false
+ },
+ {
+  "id": "switch.dehumidifier_plug",
+  "domain": "switch",
+  "name": "Airing Cupboard Socket",
+  "area": "Upstairs Landing",
+  "state": "on",
+  "x": true,
+  "attrs": {},
+  "seg": false
+ },
+ {
+  "id": "climate.downstairs",
+  "domain": "climate",
+  "name": "Downstairs Heating",
+  "area": "Lounge",
+  "state": "heat",
+  "x": true,
+  "attrs": {
+   "temperature": "19",
+   "current_temperature": "18"
+  },
+  "seg": false
+ },
+ {
+  "id": "climate.toms_radiator",
+  "domain": "climate",
+  "name": "Radiator",
+  "area": "Tom's Room",
+  "state": "heat",
+  "x": true,
+  "attrs": {
+   "temperature": "17",
+   "current_temperature": "18"
+  },
+  "seg": false
+ },
+ {
+  "id": "media_player.lounge_telly",
+  "domain": "media_player",
+  "name": "Telly",
+  "area": "Lounge",
+  "state": "on",
+  "x": true,
+  "attrs": {
+   "device_class": "tv",
+   "volume_level": "0.3"
+  },
+  "seg": false
+ },
+ {
+  "id": "media_player.kitchen_radio",
+  "domain": "media_player",
+  "name": "Kitchen Speaker",
+  "area": "Kitchen",
+  "state": "playing",
+  "x": true,
+  "attrs": {
+   "volume_level": "0.4",
+   "media_title": "So What"
+  },
+  "seg": false
+ },
+ {
+  "id": "sensor.lounge_temperature",
+  "domain": "sensor",
+  "name": "Lounge Sensor Temperature",
+  "area": "Lounge",
+  "state": "18.4",
+  "x": true,
+  "attrs": {
+   "device_class": "temperature",
+   "unit_of_measurement": "°C"
+  },
+  "seg": false
+ },
+ {
+  "id": "sensor.lounge_humidity",
+  "domain": "sensor",
+  "name": "Lounge Sensor Humidity",
+  "area": "Lounge",
+  "state": "52",
+  "x": true,
+  "attrs": {
+   "device_class": "humidity",
+   "unit_of_measurement": "%"
+  },
+  "seg": false
+ },
+ {
+  "id": "sensor.freezer_temperature",
+  "domain": "sensor",
+  "name": "Freezer Temperature",
+  "area": "Kitchen",
+  "state": "-18.5",
+  "x": true,
+  "attrs": {
+   "device_class": "temperature",
+   "unit_of_measurement": "°C"
+  },
+  "seg": false
+ },
+ {
+  "id": "sensor.kitchen_air_temperature",
+  "domain": "sensor",
+  "name": "Kitchen Air Temperature",
+  "area": "Kitchen",
+  "state": "20.1",
+  "x": true,
+  "attrs": {
+   "device_class": "temperature",
+   "unit_of_measurement": "°C"
+  },
+  "seg": false
+ },
+ {
+  "id": "sensor.kitchen_air_humidity",
+  "domain": "sensor",
+  "name": "Kitchen Air Humidity",
+  "area": "Kitchen",
+  "state": "48",
+  "x": true,
+  "attrs": {
+   "device_class": "humidity",
+   "unit_of_measurement": "%"
+  },
+  "seg": false
+ },
+ {
+  "id": "binary_sensor.back_door",
+  "domain": "binary_sensor",
+  "name": "Back Door",
+  "area": "Kitchen",
+  "state": "on",
+  "x": true,
+  "attrs": {
+   "device_class": "door"
+  },
+  "seg": false
+ },
+ {
+  "id": "vacuum.henry",
+  "domain": "vacuum",
+  "name": "Henry",
+  "area": "Upstairs Landing",
+  "state": "docked",
+  "x": true,
+  "attrs": {},
+  "seg": false
+ },
+ {
+  "id": "todo.shopping",
+  "domain": "todo",
+  "name": "Shopping",
+  "area": "Kitchen",
+  "state": "2",
+  "x": true,
+  "attrs": {},
+  "seg": false
+ },
+ {
+  "id": "weather.met_office",
+  "domain": "weather",
+  "name": "Met Office",
+  "area": null,
+  "state": "rainy",
+  "x": true,
+  "attrs": {
+   "features": "6"
+  },
+  "seg": false
+ }
+]
