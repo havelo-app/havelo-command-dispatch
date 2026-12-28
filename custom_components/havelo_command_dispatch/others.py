@@ -1,0 +1,801 @@
+"""Thermostats, humidifiers, TVs and speakers, vacuums, scenes, lists and sensors."""
+
+import logging
+import re
+from dataclasses import dataclass
+from statistics import median
+from typing import Any
+
+from homeassistant.const import UnitOfTemperature
+from homeassistant.core import Context, HomeAssistant, State
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import TemperatureConverter
+
+from .forms import DOWN, LEFT_ALONE, UP, kinds_in
+from .home import Device, Home, words
+from .weather import FORECASTS, Forecast, elsewhere
+
+_LOGGER = logging.getLogger(__name__)
+
+DEAD = ("unavailable", "unknown")
+TV_WORDS = {"tv", "television", "telly"}
+MUSIC_WORDS = {"music", "song", "speaker", "radio"}
+MEASURES = {
+    "temperature": ("temperature",),
+    "humidity": ("humidity",),
+    "air quality": ("carbon_dioxide", "pm25", "pm10", "aqi"),
+    "motion": ("motion", "occupancy", "presence"),
+    "doors and windows": ("door", "window", "opening", "garage_door", "garage", "gate"),
+}
+SHOPPING = set(words("shopping grocery groceries"))
+
+
+@dataclass
+class Reply:
+    """What to say about one action."""
+
+    said: str
+    asks: bool = False
+    changed: bool = False
+
+
+def _players(hass: HomeAssistant, home: Home, action: dict[str, Any]) -> list[State]:
+    return _in_rooms(hass, home, action, "media_player")
+
+
+def _in_rooms(
+    hass: HomeAssistant, home: Home, action: dict[str, Any], domain: str
+) -> list[State]:
+    """Return one kind of device in the rooms an action is about."""
+    where, skip = action.get("where") or [], action.get("except") or []
+    return [
+        state
+        for device in home.others
+        if device.domain == domain
+        and (device.area in where if where else device.area not in skip)
+        and (state := hass.states.get(device.entity_id))
+    ]
+
+
+def is_tv(state: State) -> bool:
+    """Whether this is a TV rather than a speaker."""
+    return state.attributes.get("device_class") == "tv"
+
+
+def busy_players(
+    hass: HomeAssistant, home: Home, action: dict[str, Any]
+) -> list[State]:
+    """Return speakers that are playing and TVs that are on."""
+    return [
+        state
+        for state in _players(hass, home, action)
+        if state.state in ("playing", "buffering")
+        or (is_tv(state) and state.state in ("on", "paused"))
+    ]
+
+
+def only_humidifiers_on(
+    hass: HomeAssistant, home: Home, action: dict[str, Any]
+) -> list[State]:
+    """Return humidifiers and dehumidifiers that are on."""
+    found = _in_rooms(hass, home, action, "humidifier")
+    return [state for state in found if state.state == "on"]
+
+
+def about_music(text: str) -> bool:
+    """Whether someone means the music, not the TV."""
+    said = set(words(text))
+    return bool({"music", "song"} & said) and not TV_WORDS & said
+
+
+def the(rooms: list[str]) -> str:
+    """Name rooms as in "the Kitchen and Office", but not "the Tom's Room"."""
+    own = re.search(r"['’]s?\b", rooms[0])
+    return join(rooms) if own else f"the {join(rooms)}"
+
+
+def join(names: list[str], word: str = "and") -> str:
+    """Join names for speech."""
+    # One TV is often listed more than once under the same name.
+    names = list(dict.fromkeys(names))
+    return (
+        names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {word} {names[-1]}"
+    )
+
+
+class Others:
+    """Carries out one action on a device type with its own controls."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        home: Home,
+        action: dict[str, Any],
+        text: str,
+        context: Context,
+        here: str | None,
+    ) -> None:
+        """Keep what the action needs."""
+        self.hass, self.home, self.action = hass, home, action
+        self.text, self.context, self.here = text, context, here
+        # "Stop the music but leave the TV on" is only about the music.
+        self.asked = LEFT_ALONE.sub(" ", text)
+        self.do: str = action["do"]
+        self.where: list[str] = action.get("where") or []
+        self._unit = hass.config.units.temperature_unit
+        self._celsius = self._unit == UnitOfTemperature.CELSIUS
+
+    async def async_run(self) -> Reply:
+        """Run the action for its type."""
+        return await {
+            "thermostat": self._thermostat,
+            "humidifier": self._humidifier,
+            "TV or speaker": self._media,
+            "vacuum": self._vacuum,
+            "scene": self._scene,
+            "list": self._list,
+            "sensor": self._sensor,
+            "weather": self._weather,
+        }[self.action["what"]]()
+
+    async def _call(
+        self, domain: str, service: str, states: list[State], **data
+    ) -> bool:
+        try:
+            await self.hass.services.async_call(
+                domain,
+                service,
+                {"entity_id": [state.entity_id for state in states], **data},
+                blocking=True,
+                context=self.context,
+            )
+        except (HomeAssistantError, ValueError) as err:
+            _LOGGER.warning("%s.%s failed: %s", domain, service, err)
+            return False
+        return True
+
+    def _find(self, *domains: str) -> tuple[list[State], list[State], bool]:
+        """Return every device of a type, the ones meant, and if they were named."""
+        pool = [d for d in self.home.others if d.domain in domains]
+        rooms = self.where or ([self.here] if self.here else [])
+        named = [d for d in pool if d.name == self.action.get("device")]
+        # One TV is often there twice, once without a room.
+        named = [d for d in named if not self.where or d.area in (*self.where, None)]
+
+        def states(devices: list[Device]) -> list[State]:
+            return [s for d in devices if (s := self.hass.states.get(d.entity_id))]
+
+        if not named:
+            named = self.home.named(self.asked, self.where, pool)
+            # "Telly off, and the music in the kitchen" is another one in the kitchen.
+            inside = [d for d in pool if d.area in self.where]
+            if inside and not any(d.area in (*self.where, None) for d in named):
+                named = []
+        if named:
+            return states(pool), states(named), True
+        meant = [d for d in pool if d.area in rooms] or [
+            d for d in pool if any(r.lower() in d.name.lower() for r in rooms)
+        ]
+        return states(pool), states(meant), False
+
+    @property
+    def _place(self) -> str:
+        return f" in {the(self.where)}" if self.where else ""
+
+    @property
+    def _rooms_said(self) -> bool:
+        return bool(self.home.rooms_in(self.text))
+
+    async def _items(self, state: State) -> list[str]:
+        """Read what is still on a list."""
+        answer = await self.hass.services.async_call(
+            "todo",
+            "get_items",
+            {"entity_id": state.entity_id, "status": ["needs_action"]},
+            blocking=True,
+            context=self.context,
+            return_response=True,
+        )
+        return [item["summary"] for item in answer[state.entity_id]["items"]]
+
+    async def _thermostat(self) -> Reply:
+        everything, meant, _ = self._find("climate")
+        if not everything:
+            return Reply("I didn't find a thermostat.")
+        if not meant:
+            if len(everything) > 1 and self.do != "check":
+                names = join([state.name for state in everything], "or")
+                if self.where:
+                    missing = f"I didn't find a thermostat{self._place}."
+                    return Reply(f"{missing} Which one: {names}?", asks=True)
+                return Reply(f"Which thermostat: {names}?", asks=True)
+            meant = everything
+        ready = [state for state in meant if state.state not in DEAD]
+        if not ready:
+            return Reply(f"{meant[0].name} isn't responding.")
+        if self.do == "check":
+            return Reply(
+                " ".join(self._describe_thermostat(state) for state in ready[:4])
+            )
+        said, changed = [], False
+        for state in ready:
+            text, ok = await self._set_thermostat(state)
+            said.append(text)
+            changed = changed or ok
+        return Reply(" ".join(said), changed=changed)
+
+    def _describe_thermostat(self, state: State) -> str:
+        now, target = (
+            state.attributes.get(key) for key in ("current_temperature", "temperature")
+        )
+        said = (
+            f"{state.name} is off"
+            if state.state == "off"
+            else (
+                f"{state.name} is set to {state.state.replace('_', ' or ')}"
+                + (f" to {target:g}°" if target is not None else "")
+            )
+        )
+        return f"{said}, and it's {now:g}° now." if now is not None else f"{said}."
+
+    def _degrees(self) -> float | None:
+        """Return the amount, with the half that the AI's form has no room for."""
+        degrees = self.action.get("degrees")
+        if degrees is None:
+            return None
+        if match := re.search(rf"\b{degrees}[.,](\d)\b", self.text):
+            return degrees + int(match[1]) / 10
+        half = re.search(rf"\b{degrees} and a half\b", self.text, re.IGNORECASE)
+        return degrees + 0.5 if half else degrees
+
+    async def _set_thermostat(self, state: State) -> tuple[str, bool]:
+        attributes, name = state.attributes, state.name
+        failed = f"{name} didn't respond."
+        if self.do in ("on", "off"):
+            ok = await self._call("climate", f"turn_{self.do}", [state])
+            return (f"Turned {self.do} {name}." if ok else failed), ok
+        low, high = (7, 35) if self._celsius else (45, 95)
+        low, high = attributes.get("min_temp", low), attributes.get("max_temp", high)
+        degrees = self._degrees()
+        extra: dict[str, Any] = {}
+        target = attributes.get("temperature")
+        # "Down 3 degrees" is a change. No thermostat can be set that low.
+        said = set(words(self.text))
+        # Past this, it's a temperature and not a change.
+        most = 8 if self._celsius else 15
+        is_goal = bool(degrees and re.search(rf"\b(to|at) {degrees:g}\b", self.text))
+        if self.do == "set" and degrees and not is_goal and (UP | DOWN) & said:
+            if degrees < low or degrees <= most:
+                self.do = "warmer" if UP & said else "cooler"
+        elif self.do != "set" and degrees and low <= degrees <= high:
+            if is_goal or degrees > most:
+                self.do = "set"
+        if self.do == "set":
+            if degrees is None:
+                return "To what temperature?", False
+            if not low <= degrees <= high:
+                return f"{name} only goes from {low:g} to {high:g}°.", False
+            wanted = degrees
+        else:
+            nudge = 1 if self._celsius else 2
+            step = degrees if degrees and degrees <= most else nudge
+            change = step if self.do == "warmer" else -step
+            pair = attributes.get("target_temp_low"), attributes.get("target_temp_high")
+            if target is None and None not in pair:
+                data = {
+                    "target_temp_low": pair[0] + change,
+                    "target_temp_high": pair[1] + change,
+                }
+                ok = await self._call("climate", "set_temperature", [state], **data)
+                said = f"Set {name} between {data['target_temp_low']:g} and {data['target_temp_high']:g}°."
+                return (said if ok else failed), ok
+            now = attributes.get("current_temperature")
+            start = target if target is not None else now
+            if start is None:
+                return f"{name} doesn't report a temperature.", False
+            mode = "heat" if self.do == "warmer" else "cool"
+            if state.state == "off":
+                if mode not in (attributes.get("hvac_modes") or []):
+                    return f"{name} is off and can't {mode}.", False
+                extra["hvac_mode"] = mode
+                # Its old target may already be on the right side.
+                if now is not None and (start - now) * change > 0:
+                    change = 0
+            wanted = min(high, max(low, start + change))
+        ok = await self._call(
+            "climate", "set_temperature", [state], temperature=wanted, **extra
+        )
+        return (f"Set {name} to {wanted:g}°." if ok else failed), ok
+
+    async def _humidifier(self) -> Reply:
+        everything, meant, _ = self._find("humidifier")
+        if self.do == "check" and not meant and (self.where or self.here):
+            # "Is it stuffy in the den?" is about the air, not a device.
+            self.action = {**self.action, "measure": "humidity"}
+            return await self._sensor()
+        if not meant and len(everything) == 1:
+            meant = everything
+        if not meant:
+            if not everything:
+                return Reply("I didn't find a humidifier.")
+            names = join([state.name for state in everything], "or")
+            return Reply(f"Which one: {names}?", asks=True)
+        ready = [state for state in meant if state.state not in DEAD]
+        if not ready:
+            return Reply(f"{meant[0].name} isn't responding.")
+        names = join([state.name for state in ready])
+        if self.do == "check":
+            return Reply(" ".join(f"{state.name} is {state.state}." for state in ready))
+        if self.do == "set":
+            if (percent := self.action.get("percent")) is None:
+                return Reply("To what percent?", asks=True)
+            ok = await self._call("humidifier", "set_humidity", ready, humidity=percent)
+            done = f"Set {names} to {percent}%."
+        else:
+            ok = await self._call("humidifier", f"turn_{self.do}", ready)
+            done = f"Turned {self.do} {names}."
+        return Reply(done if ok else f"{names} didn't respond.", changed=ok)
+
+    async def _all_off(self) -> Reply:
+        """Stop TVs and music along with everything else."""
+        said, changed = [], False
+        busy = busy_players(self.hass, self.home, self.action)
+        able = [s for s in busy if (s.attributes.get("supported_features") or 0) & 256]
+        rest = [s for s in busy if s not in able]
+        for states, service, verb in (
+            (able, "turn_off", "Turned off"),
+            (rest, "media_pause", "Paused"),
+        ):
+            if not states:
+                continue
+            names = join([state.name for state in states])
+            ok = await self._call("media_player", service, states)
+            said.append(f"{verb} {names}." if ok else f"{names} didn't respond.")
+            changed = changed or ok
+        return Reply(" ".join(said), changed=changed)
+
+    async def _media(self) -> Reply:
+        if self.do == "all off":
+            return await self._all_off()
+        everything, meant, named = self._find("media_player")
+        rooms = bool(self.where or self.here)
+        pool = [
+            s for s in (meant if rooms or named else everything) if s.state not in DEAD
+        ]
+        said = set(words(self.asked))
+        tv = bool(TV_WORDS & said) and not MUSIC_WORDS & said
+        if tv and not named:
+            pool = [s for s in pool if is_tv(s)]
+        thing = "TV" if tv else "speaker"
+        playing = [state for state in pool if state.state in ("playing", "buffering")]
+        # "Pause the music" leaves the TV alone, unless only the TV is playing.
+        if about_music(self.asked) and not named:
+            playing = [state for state in playing if not is_tv(state)] or playing
+        if self.do == "check":
+            if {"volume", "loud"} & set(words(self.text)):
+                heard = [
+                    f"{state.name} is at {round(level * 100)}%."
+                    for state in (pool if named else playing)
+                    if (level := state.attributes.get("volume_level")) is not None
+                ]
+                if heard:
+                    return Reply(" ".join(dict.fromkeys(heard)))
+            if not playing:
+                if named and pool:
+                    return Reply(f"{pool[0].name} is {pool[0].state}.")
+                return Reply(f"Nothing is playing{self._place}.")
+            said = [
+                f"{state.attributes['media_title']} is playing on {state.name}."
+                if state.attributes.get("media_title")
+                else f"{state.name} is playing."
+                for state in playing
+            ]
+            return Reply(" ".join(list(dict.fromkeys(said))[:4]))
+        if self.do == "on" and rooms and not named:
+            # One TV is often listed under several names, and one of them is on.
+            on = [s for s in pool if is_tv(s) and s.state not in ("off", "standby")]
+            if on and (tv or not kinds_in(self.text)):
+                return Reply(f"{on[0].name} is on already.")
+        if self.do in ("on", "off"):
+            feature = 128 if self.do == "on" else 256
+            able = [
+                state
+                for state in pool
+                if (state.attributes.get("supported_features") or 0) & feature
+                and (
+                    state.state == "off"
+                    if self.do == "on"
+                    # An idle speaker is as good as off, unless they named it.
+                    else state.state not in (("off",) if named else ("off", "idle"))
+                )
+            ]
+            if not able:
+                if pool:
+                    return Reply(f"The {thing}{self._place} is {self.do} already.")
+                return Reply(f"I didn't find a {thing}{self._place} that's responding.")
+            # One TV is often listed more than once under the same name.
+            names = sorted({state.name for state in able})
+            if len(names) > 1 and self.do == "on":
+                question = f"Which one: {join(names[:4], 'or')}?"
+                return Reply(question if rooms else "In which room?", asks=True)
+            ok = await self._call("media_player", f"turn_{self.do}", able)
+            done = f"Turned {self.do} {join(names[:4])}."
+            return Reply(done if ok else f"{names[0]} didn't respond.", changed=ok)
+        targets = playing
+        if self.do == "play":
+            targets = [state for state in pool if state.state == "paused"]
+        elif not targets and self.do != "pause":
+            targets = [state for state in pool if state.state in ("paused", "on")]
+        if not targets:
+            if self.do == "play":
+                if not {"resume", "unpause", "continue", "keep"} & set(
+                    words(self.text)
+                ):
+                    return Reply("I can't pick what to play yet.")
+                if playing:
+                    names = join([state.name for state in playing][:4])
+                    return Reply(f"{names} is playing already.")
+                return Reply(f"Nothing is paused{self._place}.")
+            return Reply(f"Nothing is playing{self._place}.")
+        names = join([state.name for state in targets][:4])
+        if self.do in ("louder", "quieter", "set"):
+            return await self._volume(targets, names)
+        service, data, done = {
+            "play": ("media_play", {}, f"Playing on {names}."),
+            "pause": ("media_pause", {}, f"Paused {names}."),
+            "next": ("media_next_track", {}, "Skipped."),
+            "previous": ("media_previous_track", {}, "Went back."),
+            "mute": ("volume_mute", {"is_volume_muted": True}, f"Muted {names}."),
+            "unmute": ("volume_mute", {"is_volume_muted": False}, f"Unmuted {names}."),
+        }[self.do]
+        ok = await self._call("media_player", service, targets, **data)
+        return Reply(done if ok else f"{names} didn't respond.", changed=ok)
+
+    async def _volume(self, targets: list[State], names: str) -> Reply:
+        percent, ok = self.action.get("percent"), True
+        if self.do == "set" and percent is None:
+            return Reply("To what volume?", asks=True)
+        for state in targets:
+            level = state.attributes.get("volume_level")
+            if percent is None and level is None:
+                step = "volume_up" if self.do == "louder" else "volume_down"
+                ok = await self._call("media_player", step, [state]) and ok
+                continue
+            if percent is None:
+                wanted = level + (0.1 if self.do == "louder" else -0.1)
+            else:
+                wanted = percent / 100
+            wanted = round(min(1, max(0, wanted)), 2)
+            ok = (
+                await self._call(
+                    "media_player", "volume_set", [state], volume_level=wanted
+                )
+                and ok
+            )
+        done = {"louder": "Turned up", "quieter": "Turned down"}.get(self.do)
+        said = f"{done} {names}." if done else f"Set {names} to {percent}%."
+        return Reply(said if ok else f"{names} didn't respond.", changed=ok)
+
+    async def _vacuum(self) -> Reply:
+        everything, meant, named = self._find("vacuum")
+        if not named:
+            # A litter box is a vacuum to Home Assistant, but it can't drive home.
+            meant = [
+                state
+                for state in everything
+                if (state.attributes.get("supported_features") or 0) & 16
+            ]
+        if not meant:
+            return Reply("I didn't find a vacuum.")
+        ready = [state for state in meant if state.state not in DEAD]
+        if not ready:
+            return Reply(f"{join([state.name for state in meant])} isn't responding.")
+        names = join([state.name for state in ready])
+        if self.do == "check":
+            return Reply(
+                " ".join(
+                    f"{state.name} is "
+                    f"{'reporting an error' if state.state == 'error' else state.state}."
+                    for state in ready
+                )
+            )
+        said = set(words(self.text))
+        stops = {"stop", "pause", "halt"} & said
+        goes = {"home", "dock", "charge", "charger", "back", "base"} & said
+        if self.do == "return home" and stops and not goes:
+            self.do = "stop cleaning"
+        elif self.do == "stop cleaning" and goes:
+            self.do = "return home"
+        service, done = {
+            "start cleaning": (
+                "start",
+                f"Started {names}."
+                + (" I can't send it to one room yet." if self._rooms_said else ""),
+            ),
+            "stop cleaning": ("stop", f"Stopped {names}."),
+            "return home": ("return_to_base", f"Sent {names} home."),
+        }[self.do]
+        ok = await self._call("vacuum", service, ready)
+        return Reply(done if ok else f"{names} didn't respond.", changed=ok)
+
+    async def _scene(self) -> Reply:
+        scenes = {d.name: d for d in self.home.others if d.domain == "scene"}
+        device = scenes.get(self.action.get("device") or self.action.get("name", ""))
+        if device is None or not (state := self.hass.states.get(device.entity_id)):
+            return Reply("I didn't find that scene.")
+        ok = await self._call("scene", "turn_on", [state])
+        return Reply(f"{device.name} is on." if ok else "That didn't work.", changed=ok)
+
+    async def _list(self) -> Reply:
+        lists = [d for d in self.home.others if d.domain == "todo"]
+        named = [d for d in lists if d.name == self.action.get("device")]
+        named = named or self.home.named(self.text, [], lists)
+        if named:
+            # "The shopping list" is "Shopping" as well as "Shopping list".
+            own = set(words(named[0].name)) - {"list"}
+            fits = [d for d in lists if set(words(d.name)) - {"list"} == own]
+            fits.sort(key=lambda d: d != named[0])
+        else:
+            fits = sorted(lists, key=lambda d: not SHOPPING & set(words(d.name)))
+        states = [s for d in fits if (s := self.hass.states.get(d.entity_id))]
+        states = [s for s in states if s.state != "unavailable"]
+        # A list counts what is still on it, and the one in use isn't empty.
+        in_use = [s for s in states if s.state != "0"] if named else states
+        state = next(iter(in_use or states), None)
+        if state is None:
+            return Reply("I can't reach your list.")
+        items = [i.strip() for i in self.action.get("items") or [] if i.strip()]
+        if self.do == "check":
+            found = await self._items(state)
+            if not found:
+                return Reply(f"{state.name} is empty.")
+            more = f", and {len(found) - 10} more" if len(found) > 10 else ""
+            return Reply(f"{state.name}: {', '.join(found[:10])}{more}.")
+        if not items:
+            return Reply("What should I add?", asks=True)
+        done = []
+        if self.do == "remove":
+            # The list may say "Coffee beans" where the person says "coffee".
+            listed = await self._items(state)
+            items = [
+                next((i for i in listed if set(words(item)) <= set(words(i))), item)
+                for item in items
+            ]
+        for item in items:
+            if self.do == "add":
+                ok = await self._call("todo", "add_item", [state], item=item)
+            else:
+                ok = await self._call(
+                    "todo", "update_item", [state], item=item, status="completed"
+                )
+            if ok:
+                done.append(item)
+        if not done:
+            missing = join(items, "or")
+            if self.do == "add":
+                return Reply(f"I couldn't add {missing}.")
+            return Reply(f"I didn't find {missing} on {state.name}.")
+        verb = "Added" if self.do == "add" else "Checked off"
+        return Reply(f"{verb} {join(done)}.", changed=True)
+
+    def _has_sensor(self, measure: str) -> bool:
+        """Whether the rooms have a sensor of their own for this."""
+        return any(
+            state.attributes.get("device_class") in MEASURES[measure]
+            for state in self._find("sensor")[1]
+            if state.state not in DEAD
+        )
+
+    def _room_reading(self, room: str, measure: str) -> str | None:
+        """Return a room's temperature or humidity."""
+
+        def number(entity_id: str | None) -> float | None:
+            state = self.hass.states.get(entity_id) if entity_id else None
+            try:
+                value = float(state.state) if state else None
+            except ValueError:
+                return None
+            unit = state and state.attributes.get("unit_of_measurement")
+            if value is None or unit not in TemperatureConverter.VALID_UNITS:
+                return value
+            return TemperatureConverter.convert(value, unit, self._unit)
+
+        # The sensor chosen for the room in Home Assistant's area settings.
+        area = ar.async_get(self.hass).async_get_area_by_name(room)
+        chosen = getattr(area, f"{measure}_entity_id", None) if area else None
+        if (value := number(chosen)) is not None:
+            return str(round(value))
+        if measure == "temperature":
+            for device in self.home.others:
+                if device.domain == "climate" and device.area == room:
+                    state = self.hass.states.get(device.entity_id)
+                    now = state and state.attributes.get("current_temperature")
+                    if now is not None:
+                        return str(round(now))
+        registry = er.async_get(self.hass)
+        found: dict[str, list[tuple[str | None, float]]] = {
+            "temperature": [],
+            "humidity": [],
+            measure: [],
+        }
+        for device in self.home.others:
+            state = self.hass.states.get(device.entity_id)
+            kind = state and state.attributes.get("device_class")
+            if device.domain != "sensor" or device.area != room or kind not in found:
+                continue
+            if (value := number(device.entity_id)) is not None:
+                entry = registry.async_get(device.entity_id)
+                found[kind].append((entry.device_id if entry else None, value))
+        # Cars and ovens report temperatures too. A sensor meant for the room's
+        # air nearly always reports temperature and humidity together.
+        other = "humidity" if measure == "temperature" else "temperature"
+        both = {device for device, _ in found[other] if device}
+        values = [v for device, v in found[measure] if device in both] or [
+            v for _, v in found[measure]
+        ]
+        if not values:
+            return None
+        # Readings this far apart don't describe one room.
+        apart = 4 if measure == "temperature" and self._celsius else 8
+        if max(values) - min(values) > apart:
+            return f"between {round(min(values))} and {round(max(values))}"
+        return str(round(median(values)))
+
+    async def _weather(self) -> Reply:
+        """Ask the home's weather services until one knows."""
+        everything, _, _ = self._find("weather")
+        pool = [device for device in self.home.others if device.domain == "weather"]
+        named = {device.entity_id for device in self.home.named(self.text, None, pool)}
+        ready = [state for state in everything if state.state not in DEAD]
+        meant = [state for state in ready if state.entity_id in named] or ready
+        if not meant:
+            return Reply("The weather service isn't responding.")
+        about = self.action.get("about") or "general"
+        guess = self.action.get("when") or "now"
+        said = None
+        for state in meant:
+            forecast = Forecast(
+                state.name,
+                state.state,
+                dict(state.attributes),
+                await self._forecasts(state),
+                dt_util.now(),
+            )
+            answer = forecast.answer(self.text, about, guess)
+            said = said or answer
+            if "doesn't" not in answer:
+                said = answer
+                break
+        names = [state.name for state in everything]
+        if elsewhere(self.text, self.hass.config.location_name, *names):
+            return Reply(f"I only know the weather at home. {said}")
+        if re.search(r"\b(inside|indoors)\b", self.text, re.IGNORECASE):
+            return Reply(f"{said}{self._inside()}")
+        return Reply(said)
+
+    def _inside(self) -> str:
+        """Return the usual temperature on the thermostats, to compare with outside."""
+        found = [
+            now
+            for state in self._find("climate")[0]
+            if (now := state.attributes.get("current_temperature")) is not None
+        ]
+        return f" It's {round(median(found))}° inside." if found else ""
+
+    async def _forecasts(self, state: State) -> dict[str, list[dict[str, Any]]]:
+        """Read every kind of forecast this service has."""
+        features = state.attributes.get("supported_features") or 0
+        found = {}
+        for kind, bit in FORECASTS.items():
+            if not features & bit:
+                continue
+            try:
+                answer = await self.hass.services.async_call(
+                    "weather",
+                    "get_forecasts",
+                    {"entity_id": state.entity_id, "type": kind},
+                    blocking=True,
+                    context=self.context,
+                    return_response=True,
+                )
+            except (HomeAssistantError, ValueError) as err:
+                _LOGGER.warning("No %s forecast from %s: %s", kind, state.name, err)
+                continue
+            found[kind] = answer[state.entity_id]["forecast"]
+        return found
+
+    def _one_sensor(self, states: list[State]) -> Reply:
+        """Read a sensor they called by name."""
+        ready = [state for state in states if state.state not in DEAD]
+        if not ready:
+            return Reply(f"{self.action['device']} isn't responding.")
+        state, kind = ready[0], ready[0].attributes.get("device_class")
+        if state.domain == "sensor":
+            unit = state.attributes.get("unit_of_measurement", "")
+            return Reply(f"{state.name} is {state.state}{unit}.")
+        on = state.state in ("on", "open", "opening")
+        if kind in MEASURES["motion"]:
+            return Reply(f"{state.name} is {'' if on else 'not '}seeing motion.")
+        return Reply(f"{state.name} is {'open' if on else 'closed'}.")
+
+    async def _sensor(self) -> Reply:
+        if "device" in self.action:
+            return self._one_sensor(self._find("sensor", "binary_sensor", "cover")[1])
+        measure = self.action.get("measure") or "temperature"
+        rooms_asked = self.where or ([self.here] if self.here else [])
+        about_thermostat = "thermostat" in kinds_in(self.text)
+        if measure == "temperature" and about_thermostat:
+            return await self._thermostat()
+        # A stuffy room without a humidity sensor may still have a temperature.
+        if (
+            measure in ("humidity", "air quality")
+            and rooms_asked
+            and not {"humid", "humidity", "damp", "dry", "co2"} & set(words(self.text))
+            and not any(self._room_reading(room, measure) for room in rooms_asked)
+            and not self._has_sensor(measure)
+            and any(self._room_reading(room, "temperature") for room in rooms_asked)
+        ):
+            measure = "temperature"
+        if (
+            measure in ("temperature", "humidity")
+            and rooms_asked
+            and not about_thermostat
+        ):
+            unit = "°" if measure == "temperature" else "% humidity"
+            readings = [
+                f"{value}{unit} in {the([room])}"
+                for room in rooms_asked
+                if (value := self._room_reading(room, measure)) is not None
+            ]
+            if readings:
+                return Reply(f"It's {join(readings)}.")
+        classes = MEASURES[measure]
+        _, meant, named = self._find("sensor", "binary_sensor", "cover")
+        everything = [
+            state
+            for device in self.home.others
+            if device.domain in ("sensor", "binary_sensor", "cover")
+            and (state := self.hass.states.get(device.entity_id))
+        ]
+        found = [
+            state
+            for state in (meant if named or self.where else everything)
+            if state.attributes.get("device_class") in classes
+            and state.state not in DEAD
+        ]
+        if measure == "temperature" and not named:
+            rooms = [
+                state
+                for device in self.home.others
+                if device.domain == "climate"
+                and (not self.where or device.area in self.where)
+                and (state := self.hass.states.get(device.entity_id))
+                and state.attributes.get("current_temperature") is not None
+            ]
+            if rooms:
+                return Reply(" ".join(self._describe_thermostat(s) for s in rooms[:3]))
+        if not found:
+            kind = {"doors and windows": "door or window"}.get(measure, measure)
+            return Reply(f"I didn't find any {kind} sensors{self._place}.")
+        if measure in ("motion", "doors and windows"):
+            on = [state for state in found if state.state in ("on", "open", "opening")]
+            word = "open" if measure != "motion" else "seeing motion"
+            if len(found) == 1:
+                rest = "closed" if measure != "motion" else "not seeing motion"
+                return Reply(f"{found[0].name} is {word if on else rest}.")
+            if not on:
+                return Reply(
+                    f"No motion{self._place}."
+                    if measure == "motion"
+                    else f"Nothing is open{self._place}."
+                )
+            verb = "is" if len(on) == 1 else "are"
+            return Reply(f"{join([state.name for state in on])} {verb} {word}.")
+        readings = [
+            f"{state.name} is {state.state}{state.attributes.get('unit_of_measurement', '')}"
+            for state in found[:3]
+        ]
+        return Reply(f"{join(readings)}.")
