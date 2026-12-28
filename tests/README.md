@@ -1,0 +1,38 @@
+# Tests
+
+`bench.py` starts a throwaway Home Assistant in Docker with pretend devices and sends it requests. It never touches a real Home Assistant. Your AI server does the understanding, so tell it where that is:
+
+```
+python3 -m venv .venv && .venv/bin/pip install websockets
+export OLLAMA_URL=http://192.168.1.10:11434
+
+.venv/bin/python bench.py start
+.venv/bin/python bench.py check
+.venv/bin/python bench.py ask
+.venv/bin/python bench.py stop
+```
+
+- `check` runs the home's own checks: doors, small moves, dimming, exceptions, short conversations. It takes about a minute.
+- `ask` sends all of the home's requests and compares them with `expected.tsv`. `DIFF` means a device did something else or the reply says something else. `word` means only the wording changed, which is fine.
+- `save` stores the replies as expected, once they have been read.
+- `run` does all of these for every home, one after another, and fails if anything is wrong. Set `HOME_ASSISTANT` to `beta` or a version number to test another Home Assistant than the current one.
+- `weather` checks weather answers against services that offer different forecasts, in °F and °C. It needs no AI and takes seconds.
+
+An AI server usually answers one request at a time, so don't run two of these at once.
+
+## Homes
+
+| Home | What it is |
+|---|---|
+| `homes/celsius` | Small, in °C, with a gate, a day-and-night forecast and British words |
+| `homes/no-rooms` | A home where nobody has made a room yet |
+
+A home is a folder with:
+
+- `configuration.yaml`: the time zone and units
+- `devices.json`: the devices, their rooms and their states
+- one or more `.txt` files with requests, one on each line
+- `chat.txt`, if it has any: general questions, where any answer will do
+- `expected.tsv` and `checks.py`, both optional
+
+`bench.py start FOLDER` starts any of them, so you can keep a copy of your own home anywhere.

@@ -1,0 +1,166 @@
+"""Pretend devices, read from the test home's devices.json.
+
+Named mqtt so the rules for sections of light strips see that platform. A light or
+cover whose name starts with "All" is a group of its room's.
+"""
+
+import json
+import pathlib
+import re
+
+from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.discovery import async_load_platform
+from homeassistant.helpers.entity import Entity
+
+DOMS = [
+    "light",
+    "cover",
+    "fan",
+    "switch",
+    "climate",
+    "media_player",
+    "sensor",
+    "binary_sensor",
+    "humidifier",
+    "vacuum",
+    "scene",
+    "todo",
+    "weather",
+]
+
+
+def is_seg(e):
+    return e["seg"]
+
+
+async def async_setup(hass, config):
+    d = json.loads(
+        await hass.async_add_executor_job(
+            pathlib.Path("/config/devices.json").read_text
+        )
+    )
+    d = [e for e in d if e["domain"] in DOMS]
+    hass.data["fake"] = {"all": d, "ents": {}}
+    par = {}
+    for e in d:
+        e["uid"] = "x-" + e["id"]
+    for e in d:
+        m = re.match(r"(.*) Segment (\d+)$", e["name"])
+        if is_seg(e) and m:
+            p = m[1]
+            k = "gv2mqtt-" + re.sub(r"\W", "", p)
+            par.setdefault(p, k)
+            e["uid"] = f"{k}-{int(m[2])}"
+    have = set()
+    for e in d:
+        if e["name"] in par and e["domain"] == "light" and e["name"] not in have:
+            e["uid"] = par[e["name"]]
+            have.add(e["name"])
+    hass.data["fake"]["orphans"] = [p for p in par if p not in have]
+    for p in hass.data["fake"]["orphans"]:
+        d.append(
+            {
+                "id": "light." + re.sub(r"\W+", "_", p.lower()) + "_whole",
+                "domain": "light",
+                "name": p + " (whole, not exposed)",
+                "area": None,
+                "state": "off",
+                "attrs": {},
+                "seg": False,
+                "uid": par[p],
+                "hide": True,
+            }
+        )
+    for dom in DOMS:
+        hass.async_create_task(async_load_platform(hass, dom, "mqtt", {}, config))
+
+    async def finish(call):
+        A = ar.async_get(hass)
+        R = er.async_get(hass)
+        for e in d:
+            if e["area"]:
+                R.async_update_entity(
+                    e["id"], area_id=A.async_get_or_create(e["area"]).id
+                )
+            async_expose_entity(hass, "conversation", e["id"], not e.get("hide"))
+        # Sensors that share a name up to "Temperature" or "Humidity" are one device.
+        from homeassistant.helpers import device_registry as dr
+
+        entry = hass.config_entries.async_entries(call.data["domain"])
+        if entry:
+            DR = dr.async_get(hass)
+            for e in d:
+                m = re.match(r"(.*) (Temperature|Humidity)$", e["name"])
+                if m and e["domain"] == "sensor":
+                    R.async_update_entity(
+                        e["id"],
+                        device_id=DR.async_get_or_create(
+                            config_entry_id=entry[0].entry_id,
+                            identifiers={("fake", m[1] + str(e["area"]))},
+                            name=m[1],
+                        ).id,
+                    )
+
+    async def reset(call):
+        for x in hass.data["fake"]["ents"].values():
+            x.load()
+            x.async_write_ha_state()
+
+    hass.services.async_register("mqtt", "finish", finish)
+    hass.services.async_register("mqtt", "reset", reset)
+    return True
+
+
+class Fake(Entity):
+    _attr_should_poll = False
+
+    def __init__(s, hass, e):
+        s.e = e
+        s._attr_unique_id = e["uid"]
+        s._attr_name = e["name"]
+        s.entity_id = e["id"]
+        s._attr_device_class = e["attrs"].get("device_class")
+        hass.data["fake"]["ents"][e["id"]] = s
+        s.load()
+        s.grp = e["name"].startswith("All ") and e["domain"] in ("light", "cover")
+        if s.grp:
+            s._attr_extra_state_attributes = {
+                "entity_id": [
+                    x["id"]
+                    for x in hass.data["fake"]["all"]
+                    if x["domain"] == e["domain"]
+                    and x["area"] == e["area"]
+                    and not x["name"].startswith("All ")
+                    and not x["seg"]
+                ]
+            }
+
+    @property
+    def available(s):
+        return s.e["state"] != "unavailable"
+
+    def load(s):
+        pass
+
+    def each(s):
+        return (
+            [
+                s.hass.data["fake"]["ents"][i]
+                for i in s._attr_extra_state_attributes["entity_id"]
+            ]
+            + [s]
+            if s.grp
+            else [s]
+        )
+
+    def done(s):
+        s.async_write_ha_state()
+
+
+def setup(cls, dom):
+    async def f(hass, config, add, info=None):
+        add([cls(hass, e) for e in hass.data["fake"]["all"] if e["domain"] == dom])
+
+    return f
