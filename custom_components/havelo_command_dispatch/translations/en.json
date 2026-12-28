@@ -1,0 +1,17 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Ollama",
+        "data": { "url": "Address" },
+        "data_description": { "url": "For example, http://192.168.1.10:11434" }
+      },
+      "model": { "title": "Choose a model", "data": { "model": "Model" } }
+    },
+    "error": {
+      "cannot_connect": "Couldn't reach Ollama at this address.",
+      "no_models": "Ollama has no models yet. Download one first."
+    },
+    "abort": { "single_instance_allowed": "Havelo Command Dispatch is already set up." }
+  }
+}

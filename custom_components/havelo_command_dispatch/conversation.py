@@ -1,0 +1,895 @@
+"""The Havelo Command Dispatch conversation agent."""
+
+import json
+import logging
+import re
+from dataclasses import dataclass
+from functools import partial
+from typing import Any
+
+import aiohttp
+from homeassistant.components import conversation
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import intent
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .actions import (
+    ALL_OFF,
+    DOMAINS,
+    HERE,
+    WHOLE_HOME,
+    add_named,
+    async_run,
+    close_devices,
+    drop_excepted,
+    drop_left_alone,
+    exceptions,
+    rooms_of,
+    settle_conflicts,
+    settle_rooms,
+)
+from .const import CONF_MODEL, CONF_URL
+from .forms import (
+    ALL_OF_IT,
+    ALL_OF_THEM,
+    CHAT,
+    CLOCK,
+    COMMANDS,
+    DOMAIN_KINDS,
+    DOWN,
+    FITS,
+    FITTING,
+    MEANS,
+    NO_ROOM,
+    NONE_OF_THESE,
+    PICK,
+    READING,
+    ROOM,
+    SIMPLE,
+    SLIGHTLY,
+    SMALL_TALK,
+    STATE_WORDS,
+    UP,
+    WEATHER,
+    WHICH,
+    WIDE,
+    about_door,
+    asks_ahead,
+    asks_weather,
+    fits_schema,
+    has_more_parts,
+    is_one,
+    is_question,
+    is_several,
+    kinds_in,
+    listed,
+    may_be_one,
+    may_mean_some,
+    may_name_place,
+    moves_door,
+    needs_wide,
+    opening,
+    pick_schema,
+    plans_ahead,
+    room_schema,
+    schema,
+    settle_kinds,
+    split_doors,
+    tidy,
+    waits,
+    waits_on_weather,
+    weather_and_command,
+    which_schema,
+)
+from .home import COMMON, KINDS, Device, Home, words
+from .ollama import async_chat
+from .others import about_music, busy_players, is_tv, join
+
+_LOGGER = logging.getLogger(__name__)
+
+# Home Assistant's looser matcher drops words it doesn't know and acts on the rest, so
+# it is only trusted when a command has no other words than these and names of rooms.
+UNDERSTOOD = set(
+    "turn switch put set make get on off up down open close shut raise lower the a all every my"
+    " our in at of to for please can could would will you me light lamp shade blind curtain fan"
+    " window tv television speaker music song track volume pause play resume stop start next"
+    " previous skip mute unmute timer cancel color colour brightness white black red orange"
+    " yellow green blue purple brown pink turquoise vacuum dock return activate scene run".split()
+)
+THINGS = {
+    "thermostat": "a thermostat for heating and cooling",
+    "humidifier": "a humidifier",
+    "TV or speaker": "a TV or speaker that plays, pauses and changes volume",
+    "vacuum": "a robot vacuum",
+    "list": "a shopping list",
+}
+# Small talk changes nothing, so it must never say that it did or will.
+CLAIMS = re.compile(
+    r"\bI(['’]ll| will|['’]ve| have|['’]m| am) (just |now |already )?(set|turn|switch|text"
+    r"|send|sent|call|add|order|play|open|clos|lock|unlock|remind|start|stop|book|email"
+    r"|let (her|him|them|your)|do(ing|ne)? (that|it)|take care|taken care)",
+    re.IGNORECASE,
+)
+# Home Assistant only knows what it paused itself, and would start every player.
+RESUMES = re.compile(
+    r"^\W*(please )?(resume|unpause|continue|keep playing)\b", re.IGNORECASE
+)
+FORECAST = re.compile(
+    r"\b(weather|forecast|umbrella|rain(ing|y)?|snow(ing|y)?)\b", re.IGNORECASE
+)
+PLEASE = re.compile(r"\W*\bplease\b\W*", re.IGNORECASE)
+GREETING = re.compile(
+    r"^\W*(hi|hello|hey|good (morning|afternoon|evening))( there)?\W*$", re.IGNORECASE
+)
+THANKS = re.compile(r"^\W*(ok(ay)?\W+)?(thanks|thank you)\b", re.IGNORECASE)
+WHAT_CAN_YOU_DO = re.compile(
+    r"\bwhat (all )?(can|do) you (do|control|help)\b", re.IGNORECASE
+)
+CANNOT = "I can't do that yet."
+YES = re.compile(
+    r"^\W*(yes|yeah|yep|yup|sure|please|do it|go ahead|correct|that['’]?s (it|right|the one))\b(\W+\w+){0,2}\W*$",
+    re.IGNORECASE,
+)
+NO = re.compile(
+    r"^\W*(no|nope|nah|never ?mind|forget (it|about it)|cancel|don['’]?t( bother)?)(\W+(thanks?|thank you|never ?mind|forget it))?\W*$",
+    re.IGNORECASE,
+)
+# What people say around the name when they answer "Which one?".
+AROUND_A_NAME = set(
+    "the my our a that this one 1 in on at of by it its i mean meant think is"
+    " uh um oh please just both and room".split()
+)
+NO_DOORS = "I can't open, close or lock doors."
+CANNOT_REST = "I can't do the rest yet."
+NO_WEATHER = "I can't see the weather. Expose a weather entity to Assist in Home Assistant first."
+OUTDOORS = re.compile(r"\b(outside|outdoors?|out)\b", re.IGNORECASE)
+STALE_AIR = re.compile(
+    r"\b(smell\w*|stink\w*|stuffy|musty|damp|steam\w*|humid|air(ing)?( it)? out|fumes|smok\w+)\b",
+    re.IGNORECASE,
+)
+# "Don't touch the lights" and "leave the fan alone", with nothing else to do.
+CHANGES_NOTHING = re.compile(
+    r"^\W*((please|just|no|nah|okay|ok|oh|hey|so|wait|actually|(can|could) you) )*"
+    r"(leave (?!.*\b(turn|switch|shut|close|open|dim|set)\b).*\b(alone|be|as (they|it) (are|is))"
+    r"|(don['’]?t|do not|never) (touch|turn|switch|change|open|close|shut|move)\b[^,;]*)\W*(please)?\W*$",
+    re.IGNORECASE,
+)
+CHAT_PROMPT = (
+    "Now answer what I said in one or two short spoken "
+    "sentences, without JSON, lists, markdown or emoji. You cannot control devices, play "
+    "media, set timers or look anything up, and you don't know live information such "
+    "as news or weather. If they ask for one of those, say you can't do that. Never "
+    "say you did something."
+)
+
+
+@dataclass
+class Waiting:
+    """A request that needs an answer first."""
+
+    text: str
+    # What to do when the answer is yes.
+    offer: str = ""
+    # The unknown room that the answer replaces.
+    place: str = ""
+
+    def answered(self, home: Home, heard: str) -> str:
+        """Put the answer in the request."""
+        if self.offer and YES.match(heard):
+            return self.offer
+        # Something else entirely, instead of an answer.
+        if COMMANDS.search(heard) and kinds_in(heard):
+            return heard
+        if self.place:
+            room = re.sub(r"^\W*((in|it['’]?s|i mean|i meant|the|my) )*", "", heard)
+            # "The box room one" is the box room, but some homes have a "Bedroom 1".
+            rooms = [words(name) for name in home.rooms]
+            if [{"one": "1"}.get(word, word) for word in words(room)] not in rooms:
+                room = re.sub(r"\W+(ones?|1)\W*$", "", room)
+            place = rf"\b((the|my|our) )?{re.escape(self.place)}(?!\w)"
+            return re.sub(place, lambda _: f"the {room}", self.text, flags=re.I)
+        return f"{self.text}, {heard}"
+
+
+def _only_names(home: Home, heard: str) -> bool:
+    """Whether this can only be an answer, such as "the living room one"."""
+    known = {word for room in home.rooms for word in home.room_words(room)}
+    for device in (*home.devices, *home.others):
+        known.update(words(" ".join((device.name, *device.aliases))))
+    return bool(said := set(words(heard))) and said <= known | AROUND_A_NAME
+
+
+def _repeats(
+    home: Home,
+    text: str,
+    actions: list[dict[str, Any]],
+    action: dict[str, Any],
+    one: dict[str, Any],
+) -> bool:
+    """Whether what was asked of one device is only asked of its room again."""
+    kinds = {one["what"], *kinds_in(one.get("device") or "")}
+    if action["what"] not in kinds or action["do"] != one["do"]:
+        return False
+    # "Telly off, and the music off in the kitchen" is about two places, unless the
+    # kitchen is only there for something else.
+    places = set(action.get("where") or ()) - set(one["where"])
+    places -= rooms_of(actions, action)
+    return not one["where"] or not any(home.points_to(text, r) for r in places)
+
+
+class UnsureError(Exception):
+    """Something has to be asked before anything is done."""
+
+    def __init__(self, speech: str, *, offer: str = "", place: str = "") -> None:
+        """Keep the question, and what its answer changes."""
+        super().__init__(speech)
+        self.speech, self.offer, self.place = speech, offer, place
+
+
+def _may_be_place(text: str, place: str) -> bool:
+    """Whether the AI quoted a place, and not something else they said."""
+    # "The whole street can see in" isn't a room.
+    long = len(set(words(place)) - {"the", "my", "our", "in", "of"}) > 3
+    return bool(place) and place in text.lower() and not (kinds_in(place) or long)
+
+
+def _unknown(place: str) -> UnsureError:
+    return UnsureError(f"I don't know where {_the(place)} is. Which room?", place=place)
+
+
+def _the(place: str) -> str:
+    """Put "the" before a place that has no word like it yet."""
+    taken = ("the ", "my ", "our ", "your ", "his ", "her ", "their ", "where ")
+    return place if place.startswith(taken) or "'" in place else f"the {place}"
+
+
+def _resumes_media(text: str) -> bool:
+    """Whether this only asks to go on playing what was paused."""
+    return bool(
+        RESUMES.search(text)
+        and (kinds_in(text) == {"TV or speaker"} or len(words(text)) == 1)
+        and not is_several(text)
+    )
+
+
+def _is_left_to_us(text: str, result: Any) -> bool:
+    """Skip what Home Assistant leaves to other AI agents, and what it misreads."""
+    name = result.intent.name
+    # It takes "turn the lights way down" for the volume.
+    return name in (intent.INTENT_GET_STATE, "HassMediaSearchAndPlay") or (
+        "Volume" in name and kinds_in(text) != {"TV or speaker"}
+    )
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Add the agent."""
+    async_add_entities([CommandDispatchAgent(entry)])
+
+
+class CommandDispatchAgent(conversation.ConversationEntity):
+    """Home Assistant first, then a small AI that can only fill in a form."""
+
+    _attr_has_entity_name = True
+    _attr_name = None
+    _attr_supported_features = conversation.ConversationEntityFeature.CONTROL
+
+    def __init__(self, entry: ConfigEntry) -> None:
+        """Remember where the AI is."""
+        self._url: str = entry.data[CONF_URL]
+        self._model: str = entry.data[CONF_MODEL]
+        self._attr_unique_id = entry.entry_id
+        self._attr_device_info = dr.DeviceInfo(
+            identifiers={(entry.domain, entry.entry_id)},
+            name=entry.title,
+            model=self._model,
+            entry_type=dr.DeviceEntryType.SERVICE,
+        )
+        self._waiting: dict[str, Waiting] = {}
+
+    @property
+    def supported_languages(self) -> list[str]:
+        """Return the only language the replies and the checks are written in."""
+        return ["en"]
+
+    async def async_added_to_hass(self) -> None:
+        """Load the model now, so the first request doesn't wait for it."""
+        await super().async_added_to_hass()
+        self._async_warm_up_soon()
+
+    def _async_warm_up_soon(self) -> None:
+        self.platform.config_entry.async_create_background_task(
+            self.hass, self._async_warm_up(), "havelo_command_dispatch_warm_up"
+        )
+
+    async def _async_warm_up(self) -> None:
+        try:
+            await self._async_fill_in(Home.async_read(self.hass), "hello")
+        except (aiohttp.ClientError, TimeoutError, KeyError, ValueError) as err:
+            _LOGGER.warning("Couldn't load %s: %s", self._model, err)
+
+    async def _async_handle_message(
+        self,
+        user_input: conversation.ConversationInput,
+        chat_log: conversation.ChatLog,
+    ) -> conversation.ConversationResult:
+        """Answer one request."""
+        waiting = self._waiting.pop(chat_log.conversation_id, None)
+        home = Home.async_read(self.hass)
+        heard = tidy(user_input.text)
+        resumes = _resumes_media(heard)
+        # Home Assistant would open a door that is called by its full name.
+        door = about_door(heard) or home.names_door(heard)
+        exact = not (
+            # Home Assistant takes "the living room one" for a brightness of 1%.
+            ((waiting or "one" in words(heard)) and _only_names(home, heard))
+            or resumes
+            or door
+            or SLIGHTLY.search(heard)
+            or asks_ahead(home, heard)
+            or self._spares_tv(home, user_input)
+        )
+        if exact and (
+            response := await conversation.async_handle_intents(
+                self.hass,
+                user_input,
+                chat_log,
+                intent_filter=partial(_is_left_to_us, user_input.text),
+            )
+        ):
+            speech = response.speech.get("plain", {}).get("speech", "")
+            _LOGGER.debug("%s: Home Assistant's own sentence", heard)
+            chat_log.async_add_assistant_content_without_tools(
+                conversation.AssistantContent(
+                    agent_id=user_input.agent_id, content=speech
+                )
+            )
+            return conversation.ConversationResult(
+                response=response, conversation_id=chat_log.conversation_id
+            )
+        if exact and self._is_plain(home, heard):
+            result = await conversation.async_converse(
+                self.hass,
+                user_input.text,
+                chat_log.conversation_id,
+                user_input.context,
+                user_input.language,
+                conversation.HOME_ASSISTANT_AGENT,
+                user_input.device_id,
+                user_input.satellite_id,
+            )
+            kind = result.response.response_type
+            # An answer to something that wasn't a question is a misreading.
+            answers = kind is intent.IntentResponseType.QUERY_ANSWER
+            if kind is not intent.IntentResponseType.ERROR and (
+                not answers or is_question(heard)
+            ):
+                _LOGGER.debug("%s: Home Assistant's looser match", heard)
+                return result
+
+        text = waiting.answered(home, heard) if waiting else heard
+        asks, question = False, None
+        try:
+            if waiting and NO.match(heard):
+                speech = "Okay, never mind."
+            else:
+                speech, asks = await self._async_act(home, text, user_input)
+        except UnsureError as unsure:
+            speech, asks, question = unsure.speech, True, unsure
+        except (aiohttp.ClientError, TimeoutError) as err:
+            _LOGGER.warning("The AI server didn't answer: %s", err)
+            speech = "The AI server isn't answering."
+        except (KeyError, TypeError, ValueError) as err:
+            _LOGGER.warning("The AI's answer couldn't be used: %s", err)
+            speech = "Sorry, I didn't understand that."
+        if asks:
+            self._waiting[chat_log.conversation_id] = Waiting(
+                text,
+                question.offer if question else "",
+                question.place if question else "",
+            )
+
+        chat_log.async_add_assistant_content_without_tools(
+            conversation.AssistantContent(agent_id=user_input.agent_id, content=speech)
+        )
+        response = intent.IntentResponse(language=user_input.language)
+        response.async_set_speech(speech)
+        return conversation.ConversationResult(
+            response=response,
+            conversation_id=chat_log.conversation_id,
+            continue_conversation=asks,
+        )
+
+    async def _async_act(
+        self, home: Home, text: str, user_input: conversation.ConversationInput
+    ) -> tuple[str, bool]:
+        """Try the four common kinds first, then everything the home has."""
+        here = self._room_of(user_input)
+        if GREETING.search(text):
+            return "Hello! What can I do for you?", False
+        if THANKS.search(text) and not kinds_in(text):
+            return "You're welcome.", False
+        if WHAT_CAN_YOU_DO.search(text):
+            return self._abilities(home), False
+        if rest := split_doors(home, text):
+            said, asks = await self._async_act(home, rest, user_input)
+            return f"{said} {NO_DOORS}", asks
+        if moves_door(home, text):
+            return NO_DOORS, False
+        if _resumes_media(text):
+            where = home.rooms_in(text)
+            action = {"what": "TV or speaker", "do": "play", "where": where}
+            action["scope"] = "rooms" if where else "whole home"
+            outcome = await async_run(
+                self.hass, home, [action], text, user_input.context, here
+            )
+            return " ".join(outcome.said), outcome.asks
+        if asks_weather(text) and not home.has(WEATHER) and FORECAST.search(text):
+            return NO_WEATHER, False
+        if CHANGES_NOTHING.search(text) and len(COMMANDS.findall(text)) < 2:
+            return "Okay, I'm leaving that as it is.", False
+        if waits(text) and not asks_weather(text):
+            return "I can't wait for that, so I haven't changed anything.", False
+        if waits_on_weather(text):
+            return "I can't wait for the weather, so I haven't changed anything.", False
+        if len(parts := weather_and_command(home, text)) > 1:
+            answers = [await self._async_act(home, part, user_input) for part in parts]
+            return " ".join(said for said, _ in answers), answers[-1][1]
+        nothing = None
+        picked = await self._async_pick(home, text, here)
+        if picked and not has_more_parts(text):
+            outcome = await async_run(
+                self.hass, home, picked, text, user_input.context, here
+            )
+            return " ".join(outcome.said), outcome.asks
+        for wide in (True,) if needs_wide(home, text) else (False, True):
+            actions = await self._async_fill_in(home, text, wide)
+            actions = [{"what": CHAT, **action} for action in actions]
+            actions = picked + [
+                action
+                for action in actions
+                if not any(_repeats(home, text, actions, action, one) for one in picked)
+            ]
+            wanted = [action for action in actions if action["what"] != CHAT]
+            # Everything is a guess unless it was said.
+            if (
+                not wide
+                and any(
+                    action["what"] == "everything" and action["do"] != "check"
+                    for action in wanted
+                )
+                and not (ALL_OF_IT.search(text) or WHOLE_HOME.search(text))
+            ):
+                continue
+            wanted = settle_kinds(home, text, wanted)
+            # Part of it needs something else, so look at all of it again.
+            if wanted and len(wanted) < len(actions) and not wide and is_several(text):
+                continue
+            left_out = any(action["do"] == "not possible" for action in actions)
+            if not (STATE_WORDS.search(text) or kinds_in(text)):
+                wanted = [
+                    action
+                    for action in wanted
+                    if action["do"] != "check" or action["what"] not in SIMPLE
+                ]
+            if wanted:
+                found = await self._async_look_again(home, text, wanted, here)
+                left_out = left_out or len(found) < len(wanted)
+                if wide and not found:
+                    return CANNOT, False
+                found = settle_conflicts(drop_left_alone(home, found, text), text)
+                if has_more_parts(text) and not is_question(text):
+                    found = add_named(home, found, text)
+                wanted = await self._async_narrow(home, text, found)
+            # "Can I wash the car tomorrow" depends on the weather.
+            if not wanted and wide and plans_ahead(home, text):
+                wanted = [{"what": WEATHER, "do": "check", "when": "today"}]
+                left_out = False
+            if not wanted:
+                if not wide:
+                    continue
+                if nothing:
+                    break
+                # Anything that isn't a question or a greeting is something to do.
+                talks = is_question(text) or SMALL_TALK.search(text)
+                answers = all(action["do"] == "answer" for action in actions)
+                if not (talks or (answers and not COMMANDS.search(text))):
+                    await self._async_ask_place(home, text)
+                    return CANNOT, False
+                speech = await self._async_small_talk(home, text)
+                if CLAIMS.search(speech):
+                    speech = CANNOT
+                # Talking makes the AI server drop what it read about the home.
+                self._async_warm_up_soon()
+                return speech, False
+            outcome = await async_run(
+                self.hass, home, wanted, text, user_input.context, here
+            )
+            if not outcome.nothing_there:
+                rest = [CANNOT_REST] if left_out and wide else []
+                return " ".join(outcome.said + rest), outcome.asks
+            nothing = " ".join(outcome.said)
+        return nothing or CANNOT, False
+
+    async def _async_pick(
+        self, home: Home, text: str, here: str | None
+    ) -> list[dict[str, Any]]:
+        """Let the AI pick a device that was called by part of its name."""
+        if not (close := close_devices(home, text)):
+            return []
+
+        async def ask(devices: list[Device], or_none: bool) -> dict[str, Any]:
+            return await self._async_ask(
+                home,
+                f'{PICK}: "{text}" with {listed(devices)}',
+                pick_schema(devices, text, or_none),
+            )
+
+        answer = await ask(close, True)
+        if answer["device"] == NONE_OF_THESE:
+            # It quoted a whole name and still wasn't sure.
+            quoted = set(words(answer["said"]))
+            # All of a long request isn't a quote, and in "I'm watching the TV, so
+            # turn the lights off" the TV is only mentioned.
+            others = kinds_in(text) - {DOMAIN_KINDS[d.domain] for d in close}
+            if len(quoted) > 8 or others:
+                return []
+            exact = [d for d in close if set(words(d.name)) <= quoted]
+            # "The cat's litter box" has most of "Milo's Litter Box".
+            if len({d.name for d in close}) == 1 and not exact:
+                shared = quoted & set(words(close[0].name)) - COMMON
+                exact = close if len(shared) > 1 else []
+            if exact:
+                answer = await ask(exact, False)
+        if answer["device"] == NONE_OF_THESE or "do" not in answer:
+            return []
+        # "The lamp" isn't the "Fern Clock" that something else was said about.
+        said = answer["said"]
+        shares = home.close_to(said, close) or home.named(said, among=close)
+        if kinds_in(said) and not shares:
+            return []
+        # "The baby's room" is a place, not the "Baby Monitor" in it.
+        place = "room" in set(words(said)) - set(words(answer["device"]))
+        if place and not home.rooms_in(said):
+            return []
+        chosen = next(d for d in close if d.name == answer["device"])
+        bare = home.without_room(chosen)
+        same = [
+            d for d in close if d.name == chosen.name or home.without_room(d) == bare
+        ]
+        rooms = list(dict.fromkeys(d.area for d in same if d.area))
+        if spoken := [room for room in rooms if room in home.rooms_in(text)]:
+            rooms = spoken
+        if len(rooms) > 1 and answer["do"] not in ("check", "off", "close"):
+            if here not in rooms:
+                raise UnsureError(f"Which one: {join(rooms, 'or')}?")
+            rooms = [here]
+        if len(rooms) > 1:
+            # Off and closed are safe for every device with that very name.
+            same = [d for d in same if d.name == chosen.name]
+            rooms = [room for room in rooms if room in {d.area for d in same}]
+        device = next(d for d in same if not rooms or d.area in rooms)
+        # Doors and gates are only looked at, like a sensor.
+        door = device.domain == "cover" and device not in home.devices
+        kind = "sensor" if door else DOMAIN_KINDS[device.domain]
+        about = {"device": device.name, "what": kind, "scope": "rooms", "where": rooms}
+        # "The floor lamps" are two of them. "The fern lamp" is one.
+        alike = [
+            d.name
+            for d in home.close_to(said, close)
+            if (d.domain, d.area) == (device.domain, device.area)
+        ]
+        alike = list(dict.fromkeys(alike))
+        if (
+            len(alike) > 1
+            and device.domain in DOMAINS.values()
+            and device.domain != "switch"
+            and not may_be_one(said)
+        ):
+            names = await self._async_which(
+                home, text, answer["do"], alike, device.area
+            )
+            about["devices"] = names or alike
+            answer.pop("device")
+            del about["device"]
+        return [{**answer, **about}]
+
+    async def _async_which(
+        self, home: Home, text: str, do: str, names: list[str], room: str | None
+    ) -> list[str]:
+        """Ask which of these devices were meant. Empty means all of them."""
+        verb = {"on": "turn on", "off": "turn off", "check": "look at"}.get(do, do)
+        quoted = ", ".join(f'"{name}"' for name in names)
+        answer = await self._async_ask(
+            home, f'{WHICH}: "{text}", {verb}: {quoted}', which_schema(names)
+        )
+        found = list(dict.fromkeys(answer["devices"]))
+        # "Light on" describes none of them, so it's all of them.
+        about = set(words(answer["said"])) - (COMMON - {"main", "one"})
+        about -= home.room_words(room) if room else set()
+        if not about:
+            return []
+        found = [name for name in found if about & set(words(name))] or found
+        return [] if found == [ALL_OF_THEM] or set(found) == set(names) else found
+
+    async def _async_narrow(
+        self, home: Home, text: str, actions: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Find which devices of a room were meant, when it may not be all of them.
+
+        The AI answers with a room, but "the lamp" or "shade 3" is only part of it.
+        """
+        narrowed = []
+        kept = exceptions(home, text)
+        if kept.devices or kept.rooms:
+            actions = drop_excepted(actions, text) or actions
+        for action in actions:
+            narrowed.append(action)
+            domain = DOMAINS.get(action["what"])
+            if is_one(action) or domain in (None, "switch"):
+                continue
+            taken = rooms_of(actions, action)
+            where = settle_rooms(home, action, text, taken)["where"]
+            pool = [
+                device
+                for device in home.devices
+                if device.domain == domain
+                and [device.area] == where
+                and device not in kept.devices
+            ]
+            # "The big light off and the lamp on" can't both be the whole room.
+            clash = [
+                other
+                for other in (*narrowed[:-1], *actions[len(narrowed) :])
+                if other["what"] == action["what"]
+                and other["do"] != action["do"]
+                and set(other.get("where") or ()) == set(action.get("where") or ())
+            ]
+            used = {name for other in clash for name in other.get("devices", ())}
+            used |= {other["device"] for other in clash if "device" in other}
+            names = list(dict.fromkeys(device.name for device in pool))
+            names = [name for name in names if name not in used]
+            if used and len(names) == 1:
+                narrowed[-1] = {**action, "where": where, "devices": names}
+            if len(names) < 2 or home.named(kept.rest, where, pool):
+                continue
+            if not (clash or may_mean_some(home, kept.rest, where[0], names)):
+                continue
+            if some := await self._async_which(
+                home, text, action["do"], names, where[0]
+            ):
+                narrowed[-1] = {**action, "where": where, "devices": some}
+        return narrowed
+
+    async def _async_ask_place(self, home: Home, text: str) -> None:
+        """Ask about a room that isn't there, when that made the AI give up."""
+        if not (
+            kinds_in(text) and COMMANDS.search(text) and may_name_place(home, text)
+        ):
+            return
+        if home.rooms_in(text) or home.named(text) or HERE.search(text):
+            return
+        answer = await self._async_ask(home, f'{ROOM}: "{text}"', room_schema(home))
+        place = answer["place"].strip().lower()
+        if answer["room"] == NO_ROOM and _may_be_place(text, place):
+            if not OUTDOORS.search(place):
+                raise _unknown(place)
+
+    async def _async_look_again(
+        self, home: Home, text: str, actions: list[dict[str, Any]], here: str | None
+    ) -> list[dict[str, Any]]:
+        """Check the AI's choices that the words don't lead to.
+
+        It can only pick rooms and devices that exist, so for a pool house it picks
+        some other room. Returns what is left to do.
+        """
+        found = []
+        for action in actions:
+            where = action.get("where") or []
+            if is_one(action):
+                found.append(action)
+                continue
+            guessed = where and not home.rooms_in(text)
+            guessed = guessed and not any(home.points_to(text, room) for room in where)
+            # "The lights in the shed" isn't the whole home when there is no shed.
+            missed = not where and action.get("scope") == "whole home"
+            missed = missed and may_name_place(home, text)
+            missed = missed and not (WHOLE_HOME.search(text) or home.named(text))
+            if (guessed or missed) and not HERE.search(text):
+                answer = await self._async_ask(
+                    home,
+                    f'{ROOM}: "{text}"',
+                    room_schema(home),
+                )
+                room, place = answer["room"], answer["place"].strip().lower()
+                if room in where or (missed and room != NO_ROOM):
+                    where = [room]
+                elif not _may_be_place(text, place):
+                    where = [here] if here else []
+                elif room == NO_ROOM and OUTDOORS.search(place):
+                    where = []
+                elif room == NO_ROOM:
+                    raise _unknown(place)
+                else:
+                    ask = f"Do you mean {join([*where[:3], room], 'or')}?"
+                    raise UnsureError(ask, place=place)
+                scope = "rooms" if where else "whole home"
+                action = {**action, "where": where, "scope": scope}
+            if action["do"] != "check" and not await self._async_fits(
+                home, text, action, here
+            ):
+                continue
+            found.append(action)
+        return found
+
+    async def _async_fits(
+        self, home: Home, text: str, action: dict[str, Any], here: str | None
+    ) -> bool:
+        """Whether the device the AI picked can do what the person asked."""
+        what, where = action["what"], action.get("where") or []
+        if what in kinds_in(text) or MEANS.get(what, set()) & set(words(text)):
+            return True
+        thing = THINGS.get(what)
+        if what == "scene":
+            # Nothing says what a scene does, except its name.
+            if not home.hints_at(text, action.get("name") or ""):
+                return False
+            thing = f'the scene "{action.get("name")}"'
+        if what == "switches":
+            # "Everything off" doesn't mean the plugs, which async_run knows.
+            if ALL_OFF.search(text):
+                return True
+            switches = [d for d in home.devices if d.domain == "switch"]
+            fan = home.exhaust_fan(text) if STALE_AIR.search(text) else None
+            if exact := home.named(text, None, switches) or ([fan] if fan else []):
+                area = exact[0].area
+                action["device"] = exact[0].name
+                action["where"] = [area] if area else []
+                return True
+            # The room they named beats the one the AI picked.
+            said = [d.area for d in switches if d.area in home.rooms_in(text)]
+            # Unless that room was about something else, as in "the ice maker on and
+            # the light in the dining room".
+            hinted = {d.area for d in switches if home.hints_at(text, d.name)}
+            if not (where and hinted & set(where) and not hinted & set(said)):
+                where = home.rooms_in(text) or where or ([here] if here else [])
+            if not where:
+                # Worth asking which room for bad air, but not for a pool heater.
+                return bool(HERE.search(text) or STALE_AIR.search(text))
+            # Never every plug in a room, only one that would do it.
+            pool = [device for device in switches if device.area in where]
+            fans = [device for device in pool if "fans" in kinds_in(device.name)]
+            if named := home.named(text, where, pool):
+                action["device"] = named[0].name
+            elif fans and STALE_AIR.search(text):
+                action["device"] = fans[0].name
+            elif pool:
+                answer = await self._async_ask(
+                    home,
+                    f'{PICK}: "{text}" with {listed(pool)}',
+                    pick_schema(pool, text),
+                )
+                action["device"] = name = answer["device"]
+                if name != NONE_OF_THESE and not home.hints_at(text, name):
+                    raise UnsureError(
+                        f"Do you mean {name}?", offer=f"turn {answer['do']} the {name}"
+                    )
+            action["where"] = where
+            return action.get("device", NONE_OF_THESE) != NONE_OF_THESE
+        if thing is None:
+            return True
+        answer = await self._async_ask(
+            home,
+            f'{FITTING}: "{text}" with {thing}',
+            fits_schema(),
+        )
+        return answer["device"] == FITS
+
+    def _abilities(self, home: Home) -> str:
+        """Say what this home has that can be controlled."""
+        plural = {
+            "climate": "thermostats",
+            "humidifier": "humidifiers",
+            "media_player": "TVs and speakers",
+            "vacuum": "the vacuum",
+            "scene": "scenes",
+            "todo": "your lists",
+        }
+        have = {device.domain for device in (*home.devices, *home.others)}
+        names = [name for domain, name in {**KINDS, **plural}.items() if domain in have]
+        weather = " and the weather" if home.has(WEATHER) else ""
+        can = f"I can control {join(names)}, and answer" if names else "I can answer"
+        return f"{can} questions about your home{weather}."
+
+    def _spares_tv(
+        self, home: Home, user_input: conversation.ConversationInput
+    ) -> bool:
+        """Whether "the music" is playing next to a TV that should be left alone."""
+        if not about_music(user_input.text):
+            return False
+        here = self._room_of(user_input)
+        where = home.rooms_in(user_input.text) or ([here] if here else [])
+        kinds = {
+            is_tv(state) for state in busy_players(self.hass, home, {"where": where})
+        }
+        return len(kinds) == 2
+
+    def _is_plain(self, home: Home, text: str) -> bool:
+        """Whether Home Assistant's own matcher can be trusted with this."""
+        # It only knows the weather right now, and drops "tomorrow".
+        if asks_weather(text):
+            return False
+        if is_question(text):
+            if CLOCK.search(text) or home.named(text):
+                return True
+            # It can answer about a speaker that shares a room's name, or count a
+            # group as one more light.
+            return not (
+                READING.search(text) or STATE_WORDS.search(text) or kinds_in(text)
+            )
+        if (UP | DOWN) & set(words(text)) and kinds_in(text) != {"TV or speaker"}:
+            return False
+        # "We're eating on the porch, get the lights" is more than one command to it.
+        clause = "," in PLEASE.sub(" ", text)
+        rooms = {word for room in home.rooms_in(text) for word in home.room_words(room)}
+        return not (clause or set(words(text)) - UNDERSTOOD - rooms or home.named(text))
+
+    async def _async_fill_in(
+        self, home: Home, text: str, wide: bool = False
+    ) -> list[dict[str, Any]]:
+        asked = f"{WIDE}: {text}" if wide else text
+        reply = await self._async_ask(home, asked, schema(home, text, wide))
+        for action in reply["actions"]:
+            if "where" in action:
+                action["where"] = list(dict.fromkeys(action["where"]))
+        return reply["actions"]
+
+    async def _async_ask(
+        self,
+        home: Home,
+        question: str,
+        form: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Ask the AI something about this home that it answers with a form."""
+        turns = [*opening(home), {"role": "user", "content": question}]
+        reply = await async_chat(self.hass, self._url, self._model, turns, schema=form)
+        _LOGGER.debug("...%s -> %s", question[-160:], reply)
+        return json.loads(reply)
+
+    async def _async_small_talk(self, home: Home, text: str) -> str:
+        reply = (
+            await async_chat(
+                self.hass,
+                self._url,
+                self._model,
+                [
+                    *opening(home),
+                    {"role": "user", "content": text},
+                    {"role": "assistant", "content": '{"actions":[{"do":"chat"}]}'},
+                    {"role": "user", "content": CHAT_PROMPT},
+                ],
+                max_tokens=120,
+            )
+        ).strip()
+        # This is read aloud, so formatting marks have no place in it.
+        return re.sub(r"[*_`#]+", "", reply)
+
+    def _room_of(self, user_input: conversation.ConversationInput) -> str | None:
+        """Return the room the person is speaking in, when a speaker heard them."""
+        device_id, area_id = user_input.device_id, None
+        if user_input.satellite_id and (
+            entry := er.async_get(self.hass).async_get(user_input.satellite_id)
+        ):
+            area_id, device_id = entry.area_id, entry.device_id or device_id
+        if not area_id and device_id:
+            device = dr.async_get(self.hass).async_get(device_id)
+            area_id = device.area_id if device else None
+        area = ar.async_get(self.hass).async_get_area(area_id) if area_id else None
+        return area.name if area else None

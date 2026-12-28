@@ -1,0 +1,23 @@
+{
+  "domain": "havelo_command_dispatch",
+  "name": "Havelo Command Dispatch",
+  "after_dependencies": [
+    "assist_pipeline",
+    "intent"
+  ],
+  "codeowners": [
+    "@havelo-app"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "conversation",
+    "homeassistant"
+  ],
+  "documentation": "https://github.com/havelo-app/havelo-command-dispatch",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/havelo-app/havelo-command-dispatch/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}
