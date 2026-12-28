@@ -1,0 +1,112 @@
+<h1 align="center">
+  Havelo Command Dispatch<br>
+  <img src="docs/images/logo.svg" height="120" alt="">
+</h1>
+
+<p align="center">Plain-language control for Home Assistant, with an AI on your own network.</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-dark.png">
+    <img src="docs/images/chat-light.png" width="480" alt="A chat: dimming the living room for a movie, then setting the thermostat after it asks which one">
+  </picture>
+</p>
+
+## Devices
+
+Lights, shades, fans, switches, thermostats, humidifiers, TVs, speakers, vacuums, scenes and lists.
+
+It also answers questions about them, your sensors and the weather. It can tell you if a door is open, but never moves doors, gates or locks.
+
+## Install
+
+You need Home Assistant 2026.12 or later, and a computer on the same network with Docker, 6.5 GB of free memory and 6 GB of disk space. It understands English only.
+
+1. On that computer, download [`compose.yaml`](server/compose.yaml), which works on any computer, or [`compose.intel.yaml`](server/compose.intel.yaml) for Intel graphics and an Intel NPU. Then start the AI:
+
+   ```sh
+   docker compose -f compose.yaml up -d
+   docker exec voice-ollama ollama pull ministral-3:8b
+   ```
+
+   If you already run [Ollama](https://ollama.com), you only need `ollama pull ministral-3:8b`. For other graphics cards, see [Ollama's Docker guide](https://docs.ollama.com/docker).
+
+2. Install **Havelo Command Dispatch** from the Marketplace, then restart Home Assistant if it asks.
+
+   [![Open this repository in the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=havelo-app&repository=havelo-command-dispatch&category=integration)
+
+   Or add `https://github.com/havelo-app/havelo-command-dispatch` in **Settings → Marketplace → Add from link**. Home Assistant may ask you to connect GitHub.
+
+3. In **Settings → Devices & services**, add **Havelo Command Dispatch**. Enter the AI's address, such as `http://192.168.1.10:11434`, and choose the model.
+4. In **Settings → Voice assistants**, add an assistant in English. Choose **Havelo Command Dispatch** as its conversation agent and turn off **Prefer handling commands locally**.
+
+Rooms, devices, names and units come from Home Assistant. New devices work once they're exposed to Assist.
+
+## Commands
+
+Say or type it your own way. These are examples, not fixed phrases.
+
+| Request | Result |
+| --- | --- |
+| **Movie time, take the living room down to about 20 percent** | Dims the living room lights to 20% |
+| **It's freezing in the bedroom, bump it up a couple degrees** | Raises the bedroom thermostat by 2° |
+| **Turn off the lamp in the bedroom but leave the ceiling light on** | Turns off only the lamp |
+| **I'm heading to bed, turn off the living room lights and close the shades** | Does both |
+| **We're out of eggs and coffee, put them on the shopping list** | Adds eggs and coffee |
+| **Did I leave the back door open** | Says whether it's open |
+| **Set the thermostat to 72** | Asks which one, if there are several |
+
+## How it works
+
+It tries Home Assistant's own commands first and skips any that don't fit what you said. That's why **Prefer handling commands locally** should be off. For anything else, the AI works out what you meant, and the integration checks that against your words before doing it.
+
+Nothing leaves your network.
+
+## Voice
+
+The compose files also start speech recognition and a voice. Add each one in **Settings → Devices & services → Add integration → Wyoming Protocol**, then choose them in your assistant.
+
+| Service | Port |
+| --- | --- |
+| Speech recognition | 10300 |
+| Voice | 10200 |
+
+The host is the address of the computer that runs them. If you only type, or already have these, remove them from the compose file.
+
+## Settings
+
+These are in Home Assistant.
+
+| Setting | Effect |
+| --- | --- |
+| Exposed to Assist | Lets it control a device and answer questions about it |
+| Aliases | Other names for a device or room |
+| Area temperature sensor | The one it reads when a room has several, chosen in **Settings → Areas** |
+
+Weather services aren't exposed by default. Expose yours to ask about the weather.
+
+Other assistants can still move a door that's exposed. To prevent that, don't expose it.
+
+## Speed
+
+Most requests take about 4 seconds on a Core Ultra 7 255H with Arc 140T graphics. Several in one sentence take 10 to 25.
+
+A processor alone is slower, and hasn't been timed.
+
+## Accuracy
+
+About 4 in 5 requests were right on everyday phrasing it had never seen. Some misses change the wrong device, so listen to the reply.
+
+When it can't tell which room or device you mean, it asks. Answer with the name.
+
+It can't choose music or shows, send messages, wait for something to happen, or pick part of a group, such as half of the lights.
+
+## Development
+
+See [tests/README.md](tests/README.md).
+
+## License
+
+Proprietary, free to run and change for your own household or organization. See the [license](LICENSE.md).
+
+The microphone in the logo is from Material Design Icons, under Apache 2.0.
