@@ -1,0 +1,7 @@
+.DS_Store
+.venv/
+__pycache__/
+# Built from custom_components for installing.
+share/
+# One home's addresses, device names and test results. Stays on this computer.
+my-home/
