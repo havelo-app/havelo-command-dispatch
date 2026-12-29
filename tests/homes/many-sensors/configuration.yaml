@@ -1,0 +1,13 @@
+homeassistant:
+  name: Home
+  time_zone: America/Chicago
+  unit_system: us_customary
+api:
+config:
+frontend:
+assist_pipeline:
+conversation:
+websocket_api:
+recorder:
+  commit_interval: 1
+mqtt:

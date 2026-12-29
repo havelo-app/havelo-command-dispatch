@@ -163,8 +163,9 @@ CALENDAR_PROMPT = """
 what can also be calendar. It answers questions about plans: events and appointments, what they have on, or whether they are free or busy."""
 # Quoting the person first makes a small AI far better at choosing.
 PICK_PROMPT = """only look at the listed devices. said: the exact words the person used for the device. device: the listed device those words mean, by any part of its name, or "none of these" when they mean a room, a person, another device or something else. do: what it should do. A question is always check."""
-# Asked for a match or "none of these", it misses that a car's model is "my car".
-THING_PROMPT = """only find which listed thing a person means, by what it is. said: their words for the thing, not what they want to know about it. closest: the listed thing nearest to that. which is: what that listed thing is, in one or two words. same: "yes" if that is what they said, otherwise "no"."""
+# Asked whether a car's model is "my car", it calls it an electric vehicle and says no.
+# It is right once it has named both kinds.
+THING_PROMPT = """only find which listed thing a person means, by what it is. said: their words for the thing, not what they want to know about it. means a: what kind of thing that is, in one word. closest: the listed thing nearest to that. which is a: what kind of thing the listed one is, in one word. same kind: "yes" or "no"."""
 WHICH_PROMPT = """only find which of the listed devices a person means. said: the exact words they used for those devices. devices: the listed devices those words describe, by name, number, place or what they look like, or "all of them" when they mean every one, the whole room, or don't say which."""
 ROOM_PROMPT = """only find the room a person means. place: the exact words they used for the room, empty if they named none. room: the room in this home with that name, that use or another word for it, or "no such room" when this home doesn't have it."""
 FITS_PROMPT = """only judge whether a device can do what a person asks. wants: what they want done, in a few words. device: "can do it" or "cannot do it"."""
@@ -289,15 +290,23 @@ PICK_EXAMPLES = (
 THING_EXAMPLES = (
     (
         '"how far did my bike go" with "Canyon Grail 7", "Pixel 9"',
-        '{"said":"my bike","closest":"Canyon Grail 7","which is":"bicycle","same":"yes"}',
+        '{"said":"my bike","means a":"bicycle","closest":"Canyon Grail 7","which is a":"bicycle","same kind":"yes"}',
     ),
     (
         '"is the battery of my camera low" with "Dyson V15"',
-        '{"said":"my camera","closest":"Dyson V15","which is":"vacuum","same":"no"}',
+        '{"said":"my camera","means a":"camera","closest":"Dyson V15","which is a":"vacuum","same kind":"no"}',
     ),
     (
-        '"how full is the vacuum" with "Dyson V15"',
-        '{"said":"the vacuum","closest":"Dyson V15","which is":"vacuum","same":"yes"}',
+        '"what is my laptop battery at" with "Pixel 9", "MacBook Air"',
+        '{"said":"my laptop","means a":"laptop","closest":"MacBook Air","which is a":"laptop","same kind":"yes"}',
+    ),
+    (
+        '"how charged is my ride" with "Sony WH-1000XM6", "Polestar 4"',
+        '{"said":"my ride","means a":"car","closest":"Polestar 4","which is a":"car","same kind":"yes"}',
+    ),
+    (
+        '"how charged is my boat" with "Polestar 4"',
+        '{"said":"my boat","means a":"boat","closest":"Polestar 4","which is a":"car","same kind":"no"}',
     ),
 )
 ROOM_EXAMPLES = (
@@ -950,8 +959,9 @@ def thing_schema(names: list[str]) -> dict[str, Any]:
     """Describe the answer to THING_PROMPT."""
     text = {"type": "string"}
     return _answer(
-        **{"said": text, "closest": _choice(*names), "which is": text},
-        same=_choice("yes", "no"),
+        **{"said": text, "means a": text},
+        **{"closest": _choice(*names), "which is a": text},
+        **{"same kind": _choice("yes", "no")},
     )
 
 

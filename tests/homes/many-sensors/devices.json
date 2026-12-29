@@ -1,0 +1,657 @@
+[
+ {
+  "id": "light.kitchen",
+  "domain": "light",
+  "name": "Kitchen Ceiling Light",
+  "area": "Kitchen",
+  "state": "on",
+  "x": true,
+  "attrs": {
+   "brightness": "200"
+  },
+  "seg": false
+ },
+ {
+  "id": "light.den",
+  "domain": "light",
+  "name": "Den Lamp",
+  "area": "Den",
+  "state": "off",
+  "x": true,
+  "attrs": {},
+  "seg": false
+ },
+ {
+  "id": "switch.coffee",
+  "domain": "switch",
+  "name": "Coffee Maker",
+  "area": "Kitchen",
+  "state": "off",
+  "x": true,
+  "attrs": {},
+  "seg": false
+ },
+ {
+  "id": "lock.front_door",
+  "domain": "lock",
+  "name": "Front Door Lock",
+  "area": null,
+  "state": "locked",
+  "x": true,
+  "attrs": {},
+  "seg": false,
+  "history": [
+   [
+    "locked",
+    100
+   ],
+   [
+    "unlocked",
+    7
+   ],
+   [
+    "locked",
+    6
+   ]
+  ]
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_charge_state",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Charge State",
+  "area": null,
+  "state": "50",
+  "x": true,
+  "attrs": {
+   "device_class": "battery",
+   "unit_of_measurement": "%"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_ev_target_charge_level",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Ev Target Charge Level",
+  "area": null,
+  "state": "80",
+  "x": true,
+  "attrs": {
+   "device_class": "battery",
+   "unit_of_measurement": "%"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_ev_range",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Ev Range",
+  "area": null,
+  "state": "235.9",
+  "x": true,
+  "attrs": {
+   "device_class": "distance",
+   "unit_of_measurement": "km"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_ev_range_mi",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Ev Range Mi",
+  "area": null,
+  "state": "146.6",
+  "x": true,
+  "attrs": {
+   "device_class": "distance",
+   "unit_of_measurement": "mi"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_odometer",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Odometer",
+  "area": null,
+  "state": "18308",
+  "x": true,
+  "attrs": {
+   "device_class": "distance",
+   "unit_of_measurement": "km"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_odometer_mi",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Odometer Mi",
+  "area": null,
+  "state": "11376.2",
+  "x": true,
+  "attrs": {
+   "device_class": "distance",
+   "unit_of_measurement": "mi"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_tire_pressure_left_front",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Tire Pressure Left Front",
+  "area": null,
+  "state": "269",
+  "x": true,
+  "attrs": {
+   "device_class": "pressure",
+   "unit_of_measurement": "kPa"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_tire_pressure_left_front_psi",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Tire Pressure Left Front Psi",
+  "area": null,
+  "state": "39",
+  "x": true,
+  "attrs": {
+   "device_class": "pressure",
+   "unit_of_measurement": "psi"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_tire_pressure_right_front",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Tire Pressure Right Front",
+  "area": null,
+  "state": "262",
+  "x": true,
+  "attrs": {
+   "device_class": "pressure",
+   "unit_of_measurement": "kPa"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_tire_pressure_right_front_psi",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Tire Pressure Right Front Psi",
+  "area": null,
+  "state": "38",
+  "x": true,
+  "attrs": {
+   "device_class": "pressure",
+   "unit_of_measurement": "psi"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_tire_pressure_left_rear",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Tire Pressure Left Rear",
+  "area": null,
+  "state": "269",
+  "x": true,
+  "attrs": {
+   "device_class": "pressure",
+   "unit_of_measurement": "kPa"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_tire_pressure_left_rear_psi",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Tire Pressure Left Rear Psi",
+  "area": null,
+  "state": "39",
+  "x": true,
+  "attrs": {
+   "device_class": "pressure",
+   "unit_of_measurement": "psi"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_tire_pressure_right_rear",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Tire Pressure Right Rear",
+  "area": null,
+  "state": "262",
+  "x": true,
+  "attrs": {
+   "device_class": "pressure",
+   "unit_of_measurement": "kPa"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_tire_pressure_right_rear_psi",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Tire Pressure Right Rear Psi",
+  "area": null,
+  "state": "38",
+  "x": true,
+  "attrs": {
+   "device_class": "pressure",
+   "unit_of_measurement": "psi"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_ambient_air_temperature",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Ambient Air Temperature",
+  "area": null,
+  "state": "41",
+  "x": true,
+  "attrs": {
+   "device_class": "temperature",
+   "unit_of_measurement": "°F"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_ev_charge_mode",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Ev Charge Mode",
+  "area": null,
+  "state": "immediate",
+  "x": true,
+  "attrs": {},
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_charger_power_level",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Charger Power Level",
+  "area": null,
+  "state": "No Reduction",
+  "x": true,
+  "attrs": {},
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_ev_battery_capacity",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Ev Battery Capacity",
+  "area": null,
+  "state": "85",
+  "x": true,
+  "attrs": {
+   "device_class": "energy_storage",
+   "unit_of_measurement": "kWh"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_interm_volt_batt_volt",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Interm Volt Batt Volt",
+  "area": null,
+  "state": "12.5",
+  "x": true,
+  "attrs": {
+   "device_class": "voltage",
+   "unit_of_measurement": "V"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_ev_plug_voltage",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Ev Plug Voltage",
+  "area": null,
+  "state": "0",
+  "x": true,
+  "attrs": {
+   "device_class": "voltage",
+   "unit_of_measurement": "V"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_ev_charging_state",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Ev Charging State",
+  "area": null,
+  "state": "UNCONNECTED",
+  "x": true,
+  "attrs": {},
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_ev_charging_plug_state",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Ev Charging Plug State",
+  "area": null,
+  "state": "unplugged",
+  "x": true,
+  "attrs": {},
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_ev_charging_temperature",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Ev Charging Temperature",
+  "area": null,
+  "state": "47.3",
+  "x": true,
+  "attrs": {
+   "device_class": "temperature",
+   "unit_of_measurement": "°F"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_lifetime_energy_used",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Lifetime Energy Used",
+  "area": null,
+  "state": "4100",
+  "x": true,
+  "attrs": {
+   "device_class": "energy",
+   "unit_of_measurement": "kWh"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_vehicle_recalls",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Vehicle Recalls",
+  "area": null,
+  "state": "0",
+  "x": true,
+  "attrs": {},
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.2024_cadillac_lyriq_ev_charging_eta",
+  "domain": "sensor",
+  "name": "2024 Cadillac Lyriq Ev Charging ETA",
+  "area": null,
+  "state": "unknown",
+  "x": true,
+  "attrs": {
+   "device_class": "timestamp"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "binary_sensor.2024_cadillac_lyriq_ev_charge_state",
+  "domain": "binary_sensor",
+  "name": "2024 Cadillac Lyriq Ev Charge State",
+  "area": null,
+  "state": "off",
+  "x": true,
+  "attrs": {
+   "device_class": "battery_charging"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "binary_sensor.2024_cadillac_lyriq_ev_plug_state",
+  "domain": "binary_sensor",
+  "name": "2024 Cadillac Lyriq Ev Plug State",
+  "area": null,
+  "state": "off",
+  "x": true,
+  "attrs": {
+   "device_class": "plug"
+  },
+  "seg": false,
+  "device": "2024 Cadillac Lyriq",
+  "history": [
+   [
+    "off",
+    90
+   ],
+   [
+    "on",
+    30
+   ],
+   [
+    "off",
+    8
+   ]
+  ]
+ },
+ {
+  "id": "binary_sensor.2024_cadillac_lyriq_priority_charge_indicator",
+  "domain": "binary_sensor",
+  "name": "2024 Cadillac Lyriq Priority Charge Indicator",
+  "area": null,
+  "state": "off",
+  "x": true,
+  "attrs": {},
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "binary_sensor.2024_cadillac_lyriq_ev_at_charge_location",
+  "domain": "binary_sensor",
+  "name": "2024 Cadillac Lyriq Ev At Charge Location",
+  "area": null,
+  "state": "on",
+  "x": true,
+  "attrs": {},
+  "seg": false,
+  "device": "2024 Cadillac Lyriq"
+ },
+ {
+  "id": "sensor.galaxy_s26_battery_level",
+  "domain": "sensor",
+  "name": "Galaxy S26 Battery level",
+  "area": null,
+  "state": "24",
+  "x": true,
+  "attrs": {
+   "device_class": "battery",
+   "unit_of_measurement": "%"
+  },
+  "seg": false,
+  "device": "Galaxy S26"
+ },
+ {
+  "id": "sensor.galaxy_s26_battery_state",
+  "domain": "sensor",
+  "name": "Galaxy S26 Battery state",
+  "area": null,
+  "state": "discharging",
+  "x": true,
+  "attrs": {
+   "device_class": "enum"
+  },
+  "seg": false,
+  "device": "Galaxy S26"
+ },
+ {
+  "id": "sensor.galaxy_s26_charger_type",
+  "domain": "sensor",
+  "name": "Galaxy S26 Charger type",
+  "area": null,
+  "state": "none",
+  "x": true,
+  "attrs": {
+   "device_class": "enum"
+  },
+  "seg": false,
+  "device": "Galaxy S26"
+ },
+ {
+  "id": "sensor.galaxy_s26_battery_temperature",
+  "domain": "sensor",
+  "name": "Galaxy S26 Battery temperature",
+  "area": null,
+  "state": "84",
+  "x": true,
+  "attrs": {
+   "device_class": "temperature",
+   "unit_of_measurement": "°F"
+  },
+  "seg": false,
+  "device": "Galaxy S26"
+ },
+ {
+  "id": "binary_sensor.galaxy_s26_is_charging",
+  "domain": "binary_sensor",
+  "name": "Galaxy S26 Is charging",
+  "area": null,
+  "state": "off",
+  "x": true,
+  "attrs": {
+   "device_class": "battery_charging"
+  },
+  "seg": false,
+  "device": "Galaxy S26"
+ },
+ {
+  "id": "sensor.galaxy_tab_s11_battery_level",
+  "domain": "sensor",
+  "name": "Galaxy Tab S11 Battery level",
+  "area": null,
+  "state": "67",
+  "x": true,
+  "attrs": {
+   "device_class": "battery",
+   "unit_of_measurement": "%"
+  },
+  "seg": false,
+  "device": "Galaxy Tab S11"
+ },
+ {
+  "id": "sensor.galaxy_tab_s11_battery_state",
+  "domain": "sensor",
+  "name": "Galaxy Tab S11 Battery state",
+  "area": null,
+  "state": "discharging",
+  "x": true,
+  "attrs": {
+   "device_class": "enum"
+  },
+  "seg": false,
+  "device": "Galaxy Tab S11"
+ },
+ {
+  "id": "sensor.galaxy_tab_s11_charger_type",
+  "domain": "sensor",
+  "name": "Galaxy Tab S11 Charger type",
+  "area": null,
+  "state": "none",
+  "x": true,
+  "attrs": {
+   "device_class": "enum"
+  },
+  "seg": false,
+  "device": "Galaxy Tab S11"
+ },
+ {
+  "id": "sensor.galaxy_tab_s11_battery_temperature",
+  "domain": "sensor",
+  "name": "Galaxy Tab S11 Battery temperature",
+  "area": null,
+  "state": "84",
+  "x": true,
+  "attrs": {
+   "device_class": "temperature",
+   "unit_of_measurement": "°F"
+  },
+  "seg": false,
+  "device": "Galaxy Tab S11"
+ },
+ {
+  "id": "binary_sensor.galaxy_tab_s11_is_charging",
+  "domain": "binary_sensor",
+  "name": "Galaxy Tab S11 Is charging",
+  "area": null,
+  "state": "off",
+  "x": true,
+  "attrs": {
+   "device_class": "battery_charging"
+  },
+  "seg": false,
+  "device": "Galaxy Tab S11"
+ },
+ {
+  "id": "sensor.galaxy_watch_8_battery_level",
+  "domain": "sensor",
+  "name": "Galaxy Watch 8 Battery level",
+  "area": null,
+  "state": "71",
+  "x": true,
+  "attrs": {
+   "device_class": "battery",
+   "unit_of_measurement": "%"
+  },
+  "seg": false,
+  "device": "Galaxy Watch 8"
+ },
+ {
+  "id": "sensor.doorbell_battery",
+  "domain": "sensor",
+  "name": "Doorbell Battery",
+  "area": null,
+  "state": "88",
+  "x": true,
+  "attrs": {
+   "device_class": "battery",
+   "unit_of_measurement": "%"
+  },
+  "seg": false,
+  "device": "Doorbell"
+ },
+ {
+  "id": "sensor.litter_box_waste_drawer",
+  "domain": "sensor",
+  "name": "Litter Box Waste drawer",
+  "area": null,
+  "state": "30",
+  "x": true,
+  "attrs": {
+   "unit_of_measurement": "%"
+  },
+  "seg": false,
+  "device": "Litter Box"
+ },
+ {
+  "id": "sensor.den_remote_battery",
+  "domain": "sensor",
+  "name": "Den Remote Battery",
+  "area": null,
+  "state": "64",
+  "x": true,
+  "attrs": {
+   "device_class": "battery",
+   "unit_of_measurement": "%"
+  },
+  "seg": false,
+  "device": "Den Remote"
+ }
+]

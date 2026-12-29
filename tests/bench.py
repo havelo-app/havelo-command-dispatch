@@ -407,7 +407,8 @@ async def run(homes):
             good &= past()
         if Path(home, "checks.py").exists():
             good &= await check()
-        good &= await ask([], save=False)
+        if any(Path(home).glob("*.txt")):
+            good &= await ask([], save=False)
     docker("rm", "-f", NAME, check=False)
     return good
 

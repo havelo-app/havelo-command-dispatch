@@ -103,9 +103,10 @@ from .readings import (
     MOST_AT_ONCE,
     alarms,
     are_sides,
+    as_it_is,
     find,
-    is_kind_of,
     is_part,
+    is_same_kind,
     low_batteries,
     of_kind,
     only_of_kind,
@@ -632,7 +633,10 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 wanted = [action for action in wanted if _is_asked(action, text)]
                 talks = all(action["do"] == "answer" for action in actions)
                 if wide and not wanted and not talks:
-                    return NOT_FOUND, False
+                    # "How full is my car" has no word that a sensor has.
+                    known = owners(home, text)
+                    found = "" if known else await self._async_read(home, text, True)
+                    return found or NOT_FOUND, False
             if not (STATE_WORDS.search(text) or kinds_in(text)):
                 wanted = [
                     action
@@ -694,10 +698,15 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 return " ".join(said), True
         return " ".join(said), False
 
-    async def _async_read(self, home: Home, text: str) -> str:
+    async def _async_read(self, home: Home, text: str, every: bool = False) -> str:
         """Read a sensor of something they named, like a car's battery."""
-        # "The charge of my car" asks for it too, or lost its first word on the way.
-        asks = asks_something(text) or NO_VERB.search(text) or ALARM.search(text)
+        # "The charge of my car" and "car battery level" ask for it too.
+        asks = (
+            asks_something(text)
+            or NO_VERB.search(text)
+            or ALARM.search(text)
+            or other_kind(text) in ("battery", "pressure")
+        )
         if not asks or COMMANDS.search(TELL_ME.sub("", text)):
             return ""
         asked = find(home, text)
@@ -710,16 +719,17 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 home.show(states)
                 return said
         if not asked and not of_kind(self.hass, home, text):
-            if not (names := owners(home, text)):
+            if not (names := owners(home, text, every)):
                 return ""
             listing = ", ".join(f'"{name}"' for name in names)
             answer = await self._async_ask(
                 home, f'{THING}: "{text}" with {listing}', thing_schema(names)
             )
             said, thing = answer["said"], answer["closest"]
-            is_it = answer["same"] == "yes" or is_kind_of(answer["which is"], said)
             # "My tires" are part of the only thing that has any.
-            if not is_it and not (len(names) == 1 and is_part(home, thing, said)):
+            if not is_same_kind(answer) and not (
+                len(names) == 1 and is_part(home, thing, said)
+            ):
                 return NOT_FOUND if MINE.search(text) else ""
             asked = find(home, text, thing)
         if not asked:
@@ -734,7 +744,11 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 return " ".join(said)
             home.show(states)
             return " ".join(say(self.hass, state) for state in states)
-        readings = asked.readings
+        readings = as_it_is(home, asked.readings, text)
+        if asks_past(text):
+            # Only these have a past that can be told.
+            timed = [r for r in readings if r.entity_id.startswith("binary_sensor.")]
+            readings = tuple(timed) or readings
         if not asked.exact and any(
             device.domain not in ("sensor", "binary_sensor")
             for device in close_devices(home, text)
@@ -756,7 +770,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             answer = await self._async_ask(
                 home,
                 f'{PICK}: "{text}" with {listed(sensors)}',
-                pick_schema(sensors, text),
+                # They named the thing and what it is, so one of these is the answer.
+                pick_schema(sensors, text, or_none=not (asked.sure and asked.exact)),
             )
             if chosen := [r for r in readings if r.name == answer["device"]]:
                 readings = chosen[:1]

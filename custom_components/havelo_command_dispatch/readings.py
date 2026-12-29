@@ -34,7 +34,7 @@ OTHER_KINDS = {
 ALL_OF_KIND = re.compile(r"\b(which|any|all|every|lowest|batteries)\b", re.IGNORECASE)
 # How people ask for a sensor without using its name, its kind or its unit.
 ALSO_CALLED = {
-    "battery": "charge",
+    "battery": "charge full percent percentage",
     "temperature": "cold warm hot",
     "range": "far",
     "odometer": "mileage driven done",
@@ -50,7 +50,17 @@ ALSO_CALLED = {
     "h": "hour",
 }
 # Of those, the ones that people also say about anything else.
-VAGUE = set("done driven air flat minute hour cold warm hot".split())
+VAGUE = set("done driven air flat full percent minute hour cold warm hot".split())
+# How something is set or should be, not how it is: a car has a charge and its limit.
+SETTINGS = set("target limit goal minimum maximum recommended placard".split())
+# Some integrations have the same sensor once for each of two units.
+UNITS = set(
+    "km mi mile kilometer psi kpa bar gal gallon liter litre fahrenheit".split()
+)
+AMERICAN = {"mi", "psi", "gal", "°F", "mph", "ft", "mi/kWh", "mpg"}
+# To the AI a sprinkler and a leak sensor are both a sensor.
+ANYTHING = set("sensor device detector appliance machine system unit".split())
+VEHICLES = set("car vehicle automobile suv truck pickup van minivan jeep ev".split())
 # "How much is left" and "right now" say nothing about a side.
 SIDE = re.compile(r"\b(front|rear|back|driver|passenger)\b", re.IGNORECASE)
 SIDES = {"left", "right", "front", "rear", "back", "driver", "passenger"}
@@ -106,6 +116,10 @@ def _is_named(reading: Reading, said: set[str]) -> bool:
     """Whether they said all of a sensor's own name, and that's more than one word."""
     name = set(words(reading.name))
     own = name - set(words(reading.thing)) or name
+    # A phone's "Battery level" is not what "the battery level of my car" is about.
+    kinds = MEASURED | set(OTHER_KINDS)
+    if own <= kinds and said - COMMON - kinds:
+        return False
     return reading.kind not in READINGS and len(own - COMMON) > 1 and own <= said
 
 
@@ -117,16 +131,18 @@ def _own_words(reading: Reading, shared: set[str]) -> set[str]:
     return set(words(name.replace("_", " "))) - shared
 
 
-def owners(home: Home, text: str) -> list[str]:
+def owners(home: Home, text: str, every: bool = False) -> list[str]:
     """Return everything with a sensor of the kind they ask about.
 
-    "The charge of my car" doesn't say its name, but few things have a charge.
+    "The charge of my car" doesn't say its name, but few things have a charge. With
+    every, all of them, for a question that no sensor's words lead to.
     """
     said = set(words(text)) - (COMMON - PARTS) - VAGUE - MEASURED
     found = {
         reading.thing
         for reading in home.readings
-        if reading.kind not in READINGS
+        if every
+        or reading.kind not in READINGS
         and any(
             _alike(a, b)
             for b in _own_words(reading, set(words(reading.thing)))
@@ -138,11 +154,17 @@ def owners(home: Home, text: str) -> list[str]:
     return sorted(found, key=lambda thing: (-size[thing], thing))[:MOST_TO_PICK_FROM]
 
 
-def is_kind_of(called: str, said: str) -> bool:
-    """Whether an "electric car" is "my car". A "car charger" isn't."""
-    kind, meant = words(called), set(words(said)) - COMMON
-    same = set(kind) <= meant or meant <= set(kind)
-    return bool(kind) and kind[-1] in meant and same
+def is_same_kind(answer: dict[str, str]) -> bool:
+    """Whether the AI found what they mean, going by the two kinds that it named."""
+    meant, found = (set(words(answer[box])[-1:]) for box in ("means a", "which is a"))
+    if found & VEHICLES:
+        # To the AI a pickup truck isn't a car. To its owner it often is.
+        found = set(VEHICLES)
+    found -= ANYTHING
+    said = set(words(answer["said"])) - COMMON
+    # "My car battery" is a battery to the AI, and it is the car's.
+    of_it = said & found and said - found <= MEASURED | set(OTHER_KINDS)
+    return answer["same kind"] == "yes" or bool(meant & found or of_it)
 
 
 def is_part(home: Home, thing: str, said: str) -> bool:
@@ -184,14 +206,23 @@ def find(home: Home, text: str, thing: str = "") -> Asked | None:
     if left - room_words == {"last"}:
         # "When did it last go off" isn't about its last self-test.
         left -= {"last"}
-    scores = {}
-    for reading in home.readings:
-        if reading.thing in best:
-            # The room in "Kitchen Smoke Detector" says nothing about which sensor.
-            place = room_words & set(words(reading.thing))
-            own = _own_words(reading, things[reading.thing] | place)
-            scores[reading] = sum(any(_alike(a, b) for b in own) for a in left)
-    top = max(scores.values())
+    own = {
+        # The room in "Kitchen Smoke Detector" says nothing about which sensor.
+        reading: _own_words(
+            reading,
+            things[reading.thing] | (room_words & set(words(reading.thing))),
+        )
+        for reading in home.readings
+        if reading.thing in best
+    }
+    # The "charge level" is not the "Target Charge Level" because of the last word.
+    for asked in (left - {"level"}, left):
+        scores = {
+            reading: sum(any(_alike(a, b) for b in known) for a in asked)
+            for reading, known in own.items()
+        }
+        if top := max(scores.values()):
+            break
     found = tuple(reading for reading in scores if scores[reading] == top)
     # Sensors without a device are each a thing of their own. "The car" can be many.
     if len(best) > MOST_AT_ONCE and not top:
@@ -201,6 +232,27 @@ def find(home: Home, text: str, thing: str = "") -> Asked | None:
     whole = len(found) == 1 and found[0].thing == found[0].name and most > 1
     sure = most > 1 or bool(thing)
     return Asked(owner, found[:MOST_TO_PICK_FROM], top > 0 or whole, sure)
+
+
+def as_it_is(
+    home: Home, readings: tuple[Reading, ...], text: str
+) -> tuple[Reading, ...]:
+    """Leave out settings, and all but one of the same sensor in several units."""
+    # "The charge limit" may be called "Target Charge Level", so any such word will do.
+    wants = bool(SETTINGS & set(words(text)))
+    fit = tuple(r for r in readings if bool(SETTINGS & set(words(r.name))) == wants)
+    readings = fit or readings
+
+    def fits(reading: Reading) -> bool:
+        return (reading.unit in AMERICAN) != home.celsius
+
+    same: dict[object, Reading] = {}
+    for reading in sorted(readings, key=lambda r: len(r.name)):
+        name = frozenset(set(words(reading.name)) - UNITS)
+        first = same.setdefault((reading.thing, reading.kind, name), reading)
+        if fits(reading) and not fits(first):
+            same[reading.thing, reading.kind, name] = reading
+    return tuple(r for r in readings if r in same.values())
 
 
 def are_sides(readings: tuple[Reading, ...]) -> bool:
