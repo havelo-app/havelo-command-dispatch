@@ -410,14 +410,15 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 return result
 
         text = waiting.answered(home, heard) if waiting else heard
-        asks, question = False, None
+        asks, question, failed = False, None, True
         try:
             if waiting and NO.match(heard):
                 speech = "Okay, never mind."
             else:
                 speech, asks = await self._async_act(home, text, user_input)
+            failed = False
         except UnsureError as unsure:
-            speech, asks, question = unsure.speech, True, unsure
+            speech, asks, question, failed = unsure.speech, True, unsure, False
         except TimeoutError:
             _LOGGER.warning("The AI server took too long to answer")
             speech = "The AI took too long to answer. Ask me again in a minute."
@@ -451,6 +452,10 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             _targets((home.shown or home.unchanged).values()),
             _targets(home.failed.values()),
         )
+        if failed:
+            response.async_set_error(
+                intent.IntentResponseErrorCode.FAILED_TO_HANDLE, speech
+            )
         return conversation.ConversationResult(
             response=response,
             conversation_id=chat_log.conversation_id,
