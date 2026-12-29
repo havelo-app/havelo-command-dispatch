@@ -95,7 +95,6 @@ from .ollama import NonsenseError, async_chat, async_unload
 from .others import about_music, busy_players, is_tv, join
 from .readings import (
     ALARM,
-    ALARM_KINDS,
     LOW,
     MOST_AT_ONCE,
     alarms,
@@ -659,17 +658,18 @@ class CommandDispatchAgent(conversation.ConversationEntity):
 
     async def _async_read(self, home: Home, text: str) -> str:
         """Read a sensor of something they named, like a car's battery."""
-        if not asks_something(text) or COMMANDS.search(TELL_ME.sub("", text)):
+        asks = asks_something(text) or ALARM.search(text)
+        if not asks or COMMANDS.search(TELL_ME.sub("", text)):
             return ""
         asked = find(home, text)
         if asks_weather(text) and not (asked and asked.sure):
             # "Will it rain" isn't about the rain gauge.
             return ""
-        if (alarm := ALARM.search(text)) and not (asked and asked.sure):
-            kind = ALARM_KINDS.get(alarm[1].lower(), "moisture")
-            said, states = alarms(self.hass, home, kind)
-            home.show(states)
-            return said
+        if not (asked and asked.sure and asked.exact):
+            said, states = alarms(self.hass, home, text)
+            if said:
+                home.show(states)
+                return said
         if not asked:
             states = of_kind(self.hass, home, text)
             if states and other_kind(text) == "battery" and LOW.search(text):
@@ -710,7 +710,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 readings = chosen[:1]
             elif not asked.exact or len(readings) > MOST_AT_ONCE:
                 # One shared word may be a coincidence, so it can be about anything.
-                if home.rooms_in(text) or len(readings) == 1:
+                if not asked.sure and (home.rooms_in(text) or len(readings) == 1):
                     return ""
                 return asked.missing
         states = [s for r in readings if (s := self.hass.states.get(r.entity_id))]

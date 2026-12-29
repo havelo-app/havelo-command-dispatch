@@ -528,5 +528,72 @@
    "unit_of_measurement": "mm"
   },
   "seg": false
+ },
+ {
+  "id": "binary_sensor.kitchen_smoke",
+  "domain": "binary_sensor",
+  "name": "Kitchen Smoke Detector Smoke",
+  "area": "Kitchen",
+  "state": "off",
+  "x": true,
+  "attrs": {
+   "device_class": "smoke"
+  },
+  "seg": false,
+  "device": "Kitchen Smoke Detector"
+ },
+ {
+  "id": "binary_sensor.kitchen_smoke_co",
+  "domain": "binary_sensor",
+  "name": "Kitchen Smoke Detector Carbon monoxide",
+  "area": "Kitchen",
+  "state": "off",
+  "x": true,
+  "attrs": {
+   "device_class": "carbon_monoxide"
+  },
+  "seg": false,
+  "device": "Kitchen Smoke Detector"
+ },
+ {
+  "id": "binary_sensor.kitchen_smoke_problem",
+  "domain": "binary_sensor",
+  "name": "Kitchen Smoke Detector Problem",
+  "area": "Kitchen",
+  "state": "off",
+  "x": true,
+  "attrs": {
+   "device_class": "problem"
+  },
+  "seg": false,
+  "device": "Kitchen Smoke Detector"
+ },
+ {
+  "id": "sensor.kitchen_smoke_battery",
+  "domain": "sensor",
+  "name": "Kitchen Smoke Detector Battery",
+  "area": "Kitchen",
+  "state": "88",
+  "x": true,
+  "attrs": {
+   "device_class": "battery",
+   "unit_of_measurement": "%"
+  },
+  "seg": false,
+  "device": "Kitchen Smoke Detector"
+ },
+ {
+  "id": "sensor.kitchen_smoke_signal",
+  "domain": "sensor",
+  "name": "Kitchen Smoke Detector Signal strength",
+  "area": "Kitchen",
+  "state": "-61",
+  "x": true,
+  "attrs": {
+   "device_class": "signal_strength",
+   "unit_of_measurement": "dBm"
+  },
+  "seg": false,
+  "device": "Kitchen Smoke Detector"
  }
 ]

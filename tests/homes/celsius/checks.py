@@ -60,6 +60,11 @@ CHECKS = {
     "when is emma's birthday": lambda c, s: "Emma's birthday is on" in s,
     "when do i see the dentist": lambda c, s: "Dentist is tomorrow at 9 AM" in s,
     "add a haircut to my calendar for friday": lambda c, s: "only read" in s,
+    "did the kitchen smoke detector last go off": lambda c, s: (
+        "only tell how things are now" in s and "Smoke is clear" in s
+    ),
+    "is the smoke detector ok": lambda c, s: "Smoke is clear" in s,
+    "what's the battery of the kitchen smoke detector": lambda c, s: "88%" in s,
     "when was the last time the kettle was on": lambda c, s: (
         "only tell how things are now" in s and "Kettle is off" in s
     ),

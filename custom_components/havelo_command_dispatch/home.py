@@ -66,6 +66,7 @@ class Reading:
     thing: str
     kind: str | None
     unit: str | None
+    area: str | None = None
 
 
 def words(text: str) -> list[str]:
@@ -149,6 +150,8 @@ class Home:
             owner = device_registry.async_get(entry.device_id or "") if entry else None
             aliases = entry.aliases if entry else ()
             aliases = tuple(a for a in aliases if isinstance(a, str))
+            area_id = (entry and entry.area_id) or (owner and owner.area_id)
+            area = areas.async_get_area(area_id) if area_id else None
             if state.domain in sensors:
                 thing = (owner.name_by_user or owner.name) if owner else None
                 readings.append(
@@ -159,6 +162,7 @@ class Home:
                         thing or state.name,
                         kind,
                         state.attributes.get("unit_of_measurement"),
+                        area.name if area else None,
                     )
                 )
                 if kind not in READINGS:
@@ -167,12 +171,8 @@ class Home:
             simple = state.domain in KINDS and not (
                 state.domain == "cover" and kind in DOORS
             )
-            area_id = None
-            if entry:
-                if entry.entity_category or _is_segment(entry, entities):
-                    continue
-                area_id = entry.area_id or (owner.area_id if owner else None)
-            area = areas.async_get_area(area_id) if area_id else None
+            if entry and (entry.entity_category or _is_segment(entry, entities)):
+                continue
             device = Device(
                 state.entity_id,
                 state.domain,

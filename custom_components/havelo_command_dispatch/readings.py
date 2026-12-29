@@ -51,12 +51,19 @@ ALSO_CALLED = {
 # "How much is left" and "right now" say nothing about a side.
 SIDE = re.compile(r"\b(front|rear|back|driver|passenger)\b", re.IGNORECASE)
 SIDES = {"left", "right", "front", "rear", "back", "driver", "passenger"}
-# "Are there any leaks", and the kind of sensor that knows.
+# "Are there any leaks" and "is the smoke detector okay", and the sensor that knows.
 ALARM = re.compile(
-    r"\b(?:any|there|detect\w*)\b[^,.?]*?\b(gas|carbon monoxide|smoke|leak|leaks|leaking)\b",
+    r"\b(?:any|there|detect\w*)\b[^,.?]*?\b(?:gas|carbon monoxide|smoke|leak|leaks|leaking)\b"
+    r"|\b(?:gas|carbon monoxide|co|smoke|fire|leak|water|flood) (?:detector|alarm|sensor)s?\b",
     re.IGNORECASE,
 )
-ALARM_KINDS = {"gas": "gas", "carbon monoxide": "carbon_monoxide", "smoke": "smoke"}
+ALARM_KINDS = {
+    "gas": "gas",
+    "monoxide": "carbon_monoxide",
+    "co": "carbon_monoxide",
+    "smoke": "smoke",
+    "fire": "smoke",
+}
 MOST_AT_ONCE = 4
 # The same as in Havelo.
 LOW_BATTERY = 20
@@ -118,13 +125,18 @@ def find(home: Home, text: str) -> Asked | None:
     left = said - set().union(*(things[thing] for thing in best)) - (COMMON - PARTS)
     if not SIDE.search(text):
         left -= {"left", "right"}
+    if left - room_words == {"last"}:
+        # "When did it last go off" isn't about its last self-test.
+        left -= {"last"}
     scores = {}
     for reading in home.readings:
         if reading.thing in best:
+            # The room in "Kitchen Smoke Detector" says nothing about which sensor.
+            place = room_words & set(words(reading.thing))
             known_by = {reading.kind, reading.unit, *words(reading.name)}
             also = (ALSO_CALLED.get(of or "", "") for of in known_by)
             name = " ".join((reading.name, *reading.aliases, reading.kind or "", *also))
-            own = set(words(name.replace("_", " "))) - things[reading.thing]
+            own = set(words(name.replace("_", " "))) - things[reading.thing] - place
             scores[reading] = sum(any(_alike(a, b) for b in own) for a in left)
     top = max(scores.values())
     found = tuple(reading for reading in scores if scores[reading] == top)
@@ -173,12 +185,22 @@ def _left(state: State) -> float:
         return 101
 
 
-def alarms(hass: HomeAssistant, home: Home, kind: str) -> tuple[str, list[State]]:
+def alarms(hass: HomeAssistant, home: Home, text: str) -> tuple[str, list[State]]:
     """Say whether anything leaks or smokes, from every sensor for that."""
-    states = [
-        state
+    if not (said := ALARM.search(text)):
+        return "", []
+    kinds = (ALARM_KINDS[word] for word in words(said[0]) if word in ALARM_KINDS)
+    kind = next(kinds, "moisture")
+    readings = [
+        reading
         for reading in home.readings
         if reading.kind == kind and reading.entity_id.startswith("binary_sensor.")
+    ]
+    rooms = home.rooms_in(text)
+    near = [r for r in readings if r.area in rooms or home.rooms_in(r.name) == rooms]
+    states = [
+        state
+        for reading in (rooms and near) or readings
         if (state := hass.states.get(reading.entity_id))
     ]
     # One that doesn't respond is no proof that all is well.
