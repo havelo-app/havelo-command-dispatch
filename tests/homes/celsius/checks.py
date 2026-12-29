@@ -40,6 +40,8 @@ CHECKS = {
     "will it rain tomorrow": lambda c, s: not c and "80%" in s and "tomorrow" in s,
     "will it snow at the weekend": lambda c, s: not c and "snow" in s.lower(),
     "how much charge has the leaf got left": lambda c, s: not c and "64%" in s,
+    "how much charge does the leaf have": lambda c, s: s == "Leaf Battery is 64%.",
+    "what's the charge on the leaf": lambda c, s: s == "Leaf Battery is 64%.",
     "how far can the leaf still go": lambda c, s: not c and "171" in s,
     "is the leaf plugged in": lambda c, s: not c and "is plugged in" in s,
     "is it cold in the leaf": lambda c, s: not c and "9°" in s,

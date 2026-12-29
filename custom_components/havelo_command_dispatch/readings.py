@@ -148,6 +148,24 @@ def other_kind(text: str) -> str:
     return next((word for word in said if word in OTHER_KINDS), "")
 
 
+def only_of_kind(readings: tuple[Reading, ...], text: str) -> tuple[Reading, ...]:
+    """Keep the only one of the kind they named, or else keep them all.
+
+    A car's battery or charge is how full it is, not the voltage of its other battery.
+    """
+    said = words(text)
+    if word := other_kind(text):
+        kinds = {OTHER_KINDS[word]}
+    else:
+        kinds = {
+            kind
+            for kind, others in ALSO_CALLED.items()
+            if any(_alike(a, b) for a in said for b in others.split())
+        }
+    own = tuple(reading for reading in readings if reading.kind in kinds)
+    return own if len(own) == 1 else readings
+
+
 def _left(state: State) -> float:
     try:
         return float(state.state)

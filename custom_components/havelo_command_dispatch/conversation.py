@@ -98,12 +98,12 @@ from .readings import (
     ALARM_KINDS,
     LOW,
     MOST_AT_ONCE,
-    OTHER_KINDS,
     alarms,
     are_sides,
     find,
     low_batteries,
     of_kind,
+    only_of_kind,
     other_kind,
     say,
     say_each,
@@ -648,10 +648,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             # "Is the washer on" is about the washer's plug.
             return ""
         several = is_several(text)
-        if not several and (kind := other_kind(text)):
-            # A car's battery is its charge, not the voltage of its other battery.
-            own = tuple(r for r in readings if r.kind == OTHER_KINDS[kind])
-            readings = own if len(own) == 1 else readings
+        if not several:
+            readings = only_of_kind(readings, text)
         some = (
             len(readings) <= MOST_AT_ONCE
             and asked.exact
