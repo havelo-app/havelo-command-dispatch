@@ -782,7 +782,11 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             # "The cat's litter box" has most of "Milo's Litter Box".
             if len({d.name for d in close}) == 1 and not exact:
                 shared = quoted & set(words(close[0].name)) - COMMON
-                exact = close if len(shared) > 1 else []
+                # "Is the gate open" is about the only gate, the "Driveway Gate".
+                name = words(close[0].name)
+                its_kind = name[-1] in quoted and quoted - COMMON <= set(name)
+                asked = is_question(text) and its_kind and quoted - COMMON
+                exact = close if len(shared) > 1 or asked else []
             if exact:
                 answer = await ask(exact, False)
         if answer["device"] == NONE_OF_THESE or "do" not in answer:

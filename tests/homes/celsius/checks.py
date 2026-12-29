@@ -1,5 +1,7 @@
 """Doors, small moves, dimming, exceptions, °C, a car and calendars in this home."""
 
+import re
+
 from expect import keeps, moved, no_door, only, only_off, refused
 
 NOT_FOUND = "I can't find that. It may not be exposed to Assist in Home Assistant."
@@ -11,12 +13,17 @@ def missing(changes, speech):
     return not changes and speech == NOT_FOUND
 
 
+def says(pattern):
+    return lambda c, s: not c and re.search(pattern, s)
+
+
 CHECKS = {
     "open the driveway gate": refused,
     "could you open the driveway gate": refused,
     "set the driveway gate to 50 percent": refused,
     "crack the driveway gate open a little": refused,
     "open the driveway gate and turn on the lights in the kitchen": no_door,
+    "is the gate open": says(r"^Driveway Gate is closed\.$"),
     "is the driveway gate open": lambda c, s: not c and "closed" in s,
     "open the blackout blind a crack": moved("cover.", 1, 10),
     "close the lounge curtains a little bit": moved("cover.", -25, -1),
