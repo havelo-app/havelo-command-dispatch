@@ -85,7 +85,7 @@ light over the cooker please	Turned on Cooker Hood.	Cooker Hood off->100%
 toms reading by his bed so turn the top light off in his room	Turned off Ceiling.	Ceiling 50%->off
 kitchen lights off	Turned off the lights	Worktop Lights 100%->off
 do the light in the lounge would you	Turned on the lights in the Lounge.	Floor Lamp off->100%
-turn the music off in the kitchen but leave the telly on	Paused Kitchen Speaker.	Kitchen Speaker playing 40%->paused 40%
+turn the music off in the kitchen but leave the telly on	Turned off Kitchen Speaker.	Kitchen Speaker playing 40%->off 0%
 boil some water in the kitchen	Do you mean Kettle?	
 turn the bedside lamp on in toms room and shut his blind	Bedside Lamp is on already. Blackout Blind is closed already.	
 leave the lounge as it is but turn the kitchen lights off	Turned off the lights in the Kitchen.	Worktop Lights 100%->off

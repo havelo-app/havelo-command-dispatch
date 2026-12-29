@@ -551,16 +551,20 @@ def drop_left_alone(
 ) -> list[dict[str, Any]]:
     """Drop what the AI wants to do in a room that was only named to leave alone."""
     alone, rest = " ".join(LEFT_ALONE.findall(text)), LEFT_ALONE.sub(" ", text)
+    # "Leave the telly on" is about the lounge, where that is.
+    pool = [*home.devices, *home.others] if alone else []
+    areas = {device.area for device in home.named(alone, among=pool)}
     kept = [
         action
         for action in actions
         if is_one(action)
         # "Keep the kitchen lights at 50 percent" is something to do.
-        or action["do"] not in ("on", "off", "open", "close")
+        or action["do"] not in ("on", "off", "open", "close", "pause")
         or not (where := action.get("where"))
         or not alone
         or any(
-            home.points_to(rest, room) or not home.points_to(alone, room)
+            home.points_to(rest, room)
+            or not (home.points_to(alone, room) or room in areas)
             for room in where
         )
     ]
