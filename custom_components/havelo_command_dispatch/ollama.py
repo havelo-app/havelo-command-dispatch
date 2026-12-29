@@ -10,7 +10,9 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 _LOGGER = logging.getLogger(__name__)
 
-# A model that works leaves no long gaps in a form, and doesn't get stuck on a word.
+# A model that works may spread a form over lines, but leaves no other gaps in it, and
+# doesn't get stuck on a word.
+INDENT = re.compile(r"\n {0,16}(?=\S)")
 GAP = re.compile(r"\s{4,}")
 STUCK = re.compile(r"([^\s\"]{1,20}?)(?:\s*\1){11,}")
 
@@ -65,7 +67,7 @@ async def async_chat(
         answer.get("total_duration", 0) / 1e9,
     )
     content = answer["message"]["content"]
-    if STUCK.search(content) or (schema and GAP.search(content)):
+    if STUCK.search(content) or (schema and GAP.search(INDENT.sub("", content))):
         raise NonsenseError(content[:80])
     return content
 

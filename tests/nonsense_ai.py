@@ -1,7 +1,8 @@
 """A pretend AI server for bench.py nonsense: it writes nonsense until its model is loaded again.
 
-GET /break/gaps or /break/stuck breaks it, /break/once only for one answer, and
-GET /unloads says how often it was unloaded.
+GET /break/gaps or /break/stuck breaks it, and /break/once only for one answer.
+GET /break/lines spreads its answers over lines, which is fine. GET /unloads says how
+often it was unloaded.
 """
 
 import json
@@ -63,10 +64,13 @@ class Server(BaseHTTPRequestHandler):
             broken, unloads = "", unloads + (asked.get("keep_alive") == 0)
             return self.answer({"done_reason": "unload"})
         form = asked.get("format")
+        if form and broken == "lines":
+            said = json.dumps(filled_in(form, WANTED), indent=4)
+            return self.answer({"message": {"content": said}})
         if not form or broken in ("stuck", "once"):
             said = "|" * 400 if broken else "Hello!"
         elif broken:
-            said = json.dumps(filled_in(form, {}), indent=9)
+            said = json.dumps(filled_in(form, {}), separators=(",", ":" + " " * 30))
         else:
             said = json.dumps(filled_in(form, WANTED))
         if broken == "once":

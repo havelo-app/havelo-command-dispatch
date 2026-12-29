@@ -373,21 +373,21 @@ async def nonsense():
     await start(ollama=NONSENSE, model="pretend")
     text, right = "it's too bright, kill the bedside lamp", 0
     async with Socket(log_in()) as home:
-        for how in ("", "gaps", "stuck", "once", ""):
+        for how in ("", "lines", "gaps", "stuck", "once", ""):
             count = json.loads(ai(f"/break/{how}"))["unloads"]
             said, changed, _ = await home.ask(text)
             await asyncio.sleep(1)
             again = json.loads(ai("/unloads"))["unloads"] - count
             names = [new["attributes"]["friendly_name"] for _, new in changed.values()]
-            if how:
+            if how not in ("", "lines"):
                 good = not names and "stopped making sense" in said and again == 1
             else:
                 good = names == ["Bedside Lamp"] and not (again or home.unlisted)
             right += good
             print("PASS" if good else "FAIL", how or "working", "|", said, names, again)
     docker("rm", "-f", NAME, check=False)
-    print(f"=== {right} of 5 with an AI that breaks", flush=True)
-    return right == 5
+    print(f"=== {right} of 6 with an AI that breaks", flush=True)
+    return right == 6
 
 
 async def run(homes):
