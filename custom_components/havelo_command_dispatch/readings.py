@@ -1,6 +1,7 @@
 """Answers about any sensor that was exposed, when what it belongs to is named."""
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 
 from homeassistant.components.sensor import SensorDeviceClass, async_rounded_state
@@ -40,7 +41,7 @@ ALSO_CALLED = {
     "odo": "mileage driven done odometer",
     "pressure": "air flat",
     "mi": "mile",
-    "km": "kilometer kilometre",
+    "km": "kilometer kilometre mile",
     "V": "volt",
     "W": "watt",
     "gal": "gallon",
@@ -48,6 +49,8 @@ ALSO_CALLED = {
     "min": "minute",
     "h": "hour",
 }
+# Of those, the ones that people also say about anything else.
+VAGUE = set("done driven air flat minute hour cold warm hot".split())
 # "How much is left" and "right now" say nothing about a side.
 SIDE = re.compile(r"\b(front|rear|back|driver|passenger)\b", re.IGNORECASE)
 SIDES = {"left", "right", "front", "rear", "back", "driver", "passenger"}
@@ -106,8 +109,59 @@ def _is_named(reading: Reading, said: set[str]) -> bool:
     return reading.kind not in READINGS and len(own - COMMON) > 1 and own <= said
 
 
-def find(home: Home, text: str) -> Asked | None:
-    """Find what they named, and which of its sensors their words lead to."""
+def _own_words(reading: Reading, shared: set[str]) -> set[str]:
+    """Return the words that lead to a sensor, without those of what it belongs to."""
+    known_by = {reading.kind, reading.unit, *words(reading.name)}
+    also = (ALSO_CALLED.get(of or "", "") for of in known_by)
+    name = " ".join((reading.name, *reading.aliases, reading.kind or "", *also))
+    return set(words(name.replace("_", " "))) - shared
+
+
+def owners(home: Home, text: str) -> list[str]:
+    """Return everything with a sensor of the kind they ask about.
+
+    "The charge of my car" doesn't say its name, but few things have a charge.
+    """
+    said = set(words(text)) - (COMMON - PARTS) - VAGUE - MEASURED
+    found = {
+        reading.thing
+        for reading in home.readings
+        if reading.kind not in READINGS
+        and any(
+            _alike(a, b)
+            for b in _own_words(reading, set(words(reading.thing)))
+            for a in said
+        )
+    }
+    # Whatever has the most to tell is asked about the most.
+    size = Counter(reading.thing for reading in home.readings)
+    return sorted(found, key=lambda thing: (-size[thing], thing))[:MOST_TO_PICK_FROM]
+
+
+def is_kind_of(called: str, said: str) -> bool:
+    """Whether an "electric car" is "my car". A "car charger" isn't."""
+    kind, meant = words(called), set(words(said)) - COMMON
+    same = set(kind) <= meant or meant <= set(kind)
+    return bool(kind) and kind[-1] in meant and same
+
+
+def is_part(home: Home, thing: str, said: str) -> bool:
+    """Whether they named what a sensor of this thing is about, like its tires."""
+    own = {
+        word
+        for reading in home.readings
+        if reading.thing == thing
+        for word in _own_words(reading, set(words(thing)))
+    }
+    meant = set(words(said)) - COMMON
+    return bool(meant) and all(any(_alike(a, b) for b in own) for a in meant)
+
+
+def find(home: Home, text: str, thing: str = "") -> Asked | None:
+    """Find what they named, and which of its sensors their words lead to.
+
+    The thing is known when they called it something else, like "my car".
+    """
     said = set(words(text))
     room_words = {word for room in home.rooms for word in words(room)}
     telling = said - COMMON - MEASURED - set(OTHER_KINDS) - room_words
@@ -116,6 +170,8 @@ def find(home: Home, text: str) -> Asked | None:
         names = " ".join((reading.thing, *reading.aliases))
         if shared := telling & set(words(names)):
             things[reading.thing] = things.get(reading.thing, set()) | shared
+    if thing:
+        things = {thing: set(words(thing))}
     most = max(map(len, things.values()), default=0)
     best = [thing for thing, shared in things.items() if len(shared) == most]
     if not best:
@@ -133,20 +189,18 @@ def find(home: Home, text: str) -> Asked | None:
         if reading.thing in best:
             # The room in "Kitchen Smoke Detector" says nothing about which sensor.
             place = room_words & set(words(reading.thing))
-            known_by = {reading.kind, reading.unit, *words(reading.name)}
-            also = (ALSO_CALLED.get(of or "", "") for of in known_by)
-            name = " ".join((reading.name, *reading.aliases, reading.kind or "", *also))
-            own = set(words(name.replace("_", " "))) - things[reading.thing] - place
+            own = _own_words(reading, things[reading.thing] | place)
             scores[reading] = sum(any(_alike(a, b) for b in own) for a in left)
     top = max(scores.values())
     found = tuple(reading for reading in scores if scores[reading] == top)
     # Sensors without a device are each a thing of their own. "The car" can be many.
     if len(best) > MOST_AT_ONCE and not top:
         return None
-    thing = best[0] if len(best) == 1 else ""
+    owner = best[0] if len(best) == 1 else ""
     # "The range of the car" may be the whole name of a sensor without a device.
     whole = len(found) == 1 and found[0].thing == found[0].name and most > 1
-    return Asked(thing, found[:MOST_TO_PICK_FROM], top > 0 or whole, most > 1)
+    sure = most > 1 or bool(thing)
+    return Asked(owner, found[:MOST_TO_PICK_FROM], top > 0 or whole, sure)
 
 
 def are_sides(readings: tuple[Reading, ...]) -> bool:

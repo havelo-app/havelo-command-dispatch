@@ -148,6 +148,7 @@ This home:
 # Every task is explained in one fixed opening, which the AI server keeps read. A task
 # explained later would have to be read again each time, which takes over ten seconds.
 WIDE, PICK, WHICH, ROOM, FITTING = "ALL", "PICK", "WHICH", "ROOM", "FITS"
+THING = "THING"
 WIDE_PROMPT = """use every kind of device, and put what before do.
 what: lights, shades, fans, switches, everything (lights and fans together), thermostat, humidifier, TV or speaker, vacuum, scene, list, sensor or chat. sensor answers questions about temperature, humidity, air, motion, doors or windows. chat is for when no device in this home can do it: "answer" for a question or conversation, "not possible" when they want something done, such as unlocking a door or playing a certain song or show.
 Cold: thermostat warmer. Too loud: TV or speaker quieter. Out of something, or need to buy it: list add. A percent with no device named means lights."""
@@ -157,6 +158,8 @@ CALENDAR_PROMPT = """
 what can also be calendar. It answers questions about plans: events and appointments, what they have on, or whether they are free or busy."""
 # Quoting the person first makes a small AI far better at choosing.
 PICK_PROMPT = """only look at the listed devices. said: the exact words the person used for the device. device: the listed device those words mean, by any part of its name, or "none of these" when they mean a room, a person, another device or something else. do: what it should do. A question is always check."""
+# Asked for a match or "none of these", it misses that a car's model is "my car".
+THING_PROMPT = """only find which listed thing a person means, by what it is. said: their words for the thing, not what they want to know about it. closest: the listed thing nearest to that. which is: what that listed thing is, in one or two words. same: "yes" if that is what they said, otherwise "no"."""
 WHICH_PROMPT = """only find which of the listed devices a person means. said: the exact words they used for those devices. devices: the listed devices those words describe, by name, number, place or what they look like, or "all of them" when they mean every one, the whole room, or don't say which."""
 ROOM_PROMPT = """only find the room a person means. place: the exact words they used for the room, empty if they named none. room: the room in this home with that name, that use or another word for it, or "no such room" when this home doesn't have it."""
 FITS_PROMPT = """only judge whether a device can do what a person asks. wants: what they want done, in a few words. device: "can do it" or "cannot do it"."""
@@ -276,6 +279,20 @@ PICK_EXAMPLES = (
     (
         '"it is cold in the cat\'s room" with "Cat Feeder" (switch in the Den)',
         '{"said":"the cat\'s room","device":"none of these"}',
+    ),
+)
+THING_EXAMPLES = (
+    (
+        '"how far did my bike go" with "Canyon Grail 7", "Pixel 9"',
+        '{"said":"my bike","closest":"Canyon Grail 7","which is":"bicycle","same":"yes"}',
+    ),
+    (
+        '"is the battery of my camera low" with "Dyson V15"',
+        '{"said":"my camera","closest":"Dyson V15","which is":"vacuum","same":"no"}',
+    ),
+    (
+        '"how full is the vacuum" with "Dyson V15"',
+        '{"said":"the vacuum","closest":"Dyson V15","which is":"vacuum","same":"yes"}',
     ),
 )
 ROOM_EXAMPLES = (
@@ -835,6 +852,7 @@ def opening(home: Home) -> list[dict[str, str]]:
             + (CALENDAR_EXAMPLES if home.calendars else ()),
         ),
         (PICK, PICK_PROMPT, PICK_EXAMPLES),
+        *([(THING, THING_PROMPT, THING_EXAMPLES)] if home.readings else []),
         (WHICH, WHICH_PROMPT, WHICH_EXAMPLES),
         (
             ROOM,
@@ -919,6 +937,15 @@ def pick_schema(
     if or_none:
         forms.append(_answer(said=said, device=_choice(NONE_OF_THESE)))
     return {"anyOf": forms}
+
+
+def thing_schema(names: list[str]) -> dict[str, Any]:
+    """Describe the answer to THING_PROMPT."""
+    text = {"type": "string"}
+    return _answer(
+        **{"said": text, "closest": _choice(*names), "which is": text},
+        same=_choice("yes", "no"),
+    )
 
 
 def which_schema(names: list[str]) -> dict[str, Any]:

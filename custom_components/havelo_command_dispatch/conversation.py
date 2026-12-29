@@ -55,6 +55,7 @@ from .forms import (
     SLIGHTLY,
     SMALL_TALK,
     STATE_WORDS,
+    THING,
     UP,
     WEATHER,
     WHICH,
@@ -86,6 +87,7 @@ from .forms import (
     schema,
     settle_kinds,
     split_doors,
+    thing_schema,
     tidy,
     waits,
     waits_on_weather,
@@ -101,10 +103,13 @@ from .readings import (
     alarms,
     are_sides,
     find,
+    is_kind_of,
+    is_part,
     low_batteries,
     of_kind,
     only_of_kind,
     other_kind,
+    owners,
     say,
     say_each,
 )
@@ -167,12 +172,16 @@ SOUNDS = re.compile(
 )
 NOT_HEARD = "I didn't catch that. Ask me again."
 NOT_FOUND = "I can't find that. It may not be exposed to Assist in Home Assistant."
+MINE = re.compile(r"\b(my|our|his|her|their)\b", re.IGNORECASE)
 # "When did it last open": a state is only about now.
 LOOKS_BACK = re.compile(
     r"\bwhen (did|was|were)\b|\blast time\b|\bhow long ago\b|^\W*did\b.*\blast\b",
     re.IGNORECASE,
 )
 ONLY_NOW = "I can only tell how things are now."
+NO_VERB = re.compile(
+    r"^\W*(the|my|our|his|her|their)\b(?!.*\b(on|off|up|down)\W*$)", re.I
+)
 TELL_ME = re.compile(r"\b(tell me|let me know)\b", re.IGNORECASE)
 # What people say around the name when they answer "Which one?".
 AROUND_A_NAME = set(
@@ -673,7 +682,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
 
     async def _async_read(self, home: Home, text: str) -> str:
         """Read a sensor of something they named, like a car's battery."""
-        asks = asks_something(text) or ALARM.search(text)
+        # "The charge of my car" asks for it too, or lost its first word on the way.
+        asks = asks_something(text) or NO_VERB.search(text) or ALARM.search(text)
         if not asks or COMMANDS.search(TELL_ME.sub("", text)):
             return ""
         asked = find(home, text)
@@ -685,6 +695,19 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if said:
                 home.show(states)
                 return said
+        if not asked and not of_kind(self.hass, home, text):
+            if not (names := owners(home, text)):
+                return ""
+            listing = ", ".join(f'"{name}"' for name in names)
+            answer = await self._async_ask(
+                home, f'{THING}: "{text}" with {listing}', thing_schema(names)
+            )
+            said, thing = answer["said"], answer["closest"]
+            is_it = answer["same"] == "yes" or is_kind_of(answer["which is"], said)
+            # "My tires" are part of the only thing that has any.
+            if not is_it and not (len(names) == 1 and is_part(home, thing, said)):
+                return NOT_FOUND if MINE.search(text) else ""
+            asked = find(home, text, thing)
         if not asked:
             states = of_kind(self.hass, home, text)
             if states and other_kind(text) == "battery" and LOW.search(text):
@@ -1049,7 +1072,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 return False
             if CLOCK.search(text) or home.named(text):
                 return True
-            if names_unknown(home, text):
+            # It answers "the battery of my watch" with any other battery.
+            if owners(home, text) or names_unknown(home, text):
                 return False
             # It can answer about a speaker that shares a room's name, or count a
             # group as one more light.

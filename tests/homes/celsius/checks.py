@@ -49,8 +49,10 @@ CHECKS = {
     "will it rain tomorrow": lambda c, s: not c and "80%" in s and "tomorrow" in s,
     "will it snow at the weekend": lambda c, s: not c and "snow" in s.lower(),
     "how much charge has the leaf got left": lambda c, s: not c and "64%" in s,
-    "how much charge does the leaf have": lambda c, s: s == "Leaf Battery is 64%.",
-    "what's the charge on the leaf": lambda c, s: s == "Leaf Battery is 64%.",
+    "how much charge does the leaf have": lambda c, s: (
+        s == "Nissan Leaf Battery is 64%."
+    ),
+    "what's the charge on the leaf": lambda c, s: s == "Nissan Leaf Battery is 64%.",
     "how far can the leaf still go": lambda c, s: not c and "171" in s,
     "is the leaf plugged in": lambda c, s: not c and "is plugged in" in s,
     "is it cold in the leaf": lambda c, s: not c and "9°" in s,
@@ -66,6 +68,10 @@ CHECKS = {
     "when is emma's birthday": lambda c, s: "Emma's birthday is on" in s,
     "when do i see the dentist": lambda c, s: "Dentist is tomorrow at 9 AM" in s,
     "add a haircut to my calendar for friday": lambda c, s: "only read" in s,
+    "what's the charge on my car": lambda c, s: s == "Nissan Leaf Battery is 64%.",
+    "how many miles are on my car": lambda c, s: "28411" in s,
+    "is my car plugged in": lambda c, s: "Charging cable is plugged in" in s,
+    "what's the battery of my watch": missing,
     "is the pool pump on": missing,
     "is the sprinkler running": missing,
     "is the hallway camera recording": missing,
@@ -87,7 +93,14 @@ CHECKS = {
     "what's on my calendar tomorrow and switch the kettle on": lambda c, s: (
         only("Kettle", "on")(c, s) and DENTIST in s
     ),
+    "switch the kettle on and tell me how much charge my car has": lambda c, s: (
+        only("Kettle", "on")(c, s) and "64%" in s
+    ),
+    "what's the tire pressure on the car": lambda c, s: "2.4 bar" in s,
+    "the charge of my car": lambda c, s: s == "Nissan Leaf Battery is 64%.",
     "turn off the lounge light and the telly": lambda c, s: (
         {"light.lounge_ceiling", "media_player.lounge_telly"} <= set(c)
     ),
+    "what's the pressure of my tyres": lambda c, s: "2.4 bar" in s,
+    "is my bike plugged in": missing,
 }

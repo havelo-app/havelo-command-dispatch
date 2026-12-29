@@ -322,7 +322,7 @@
  {
   "id": "sensor.leaf_battery",
   "domain": "sensor",
-  "name": "Leaf Battery",
+  "name": "Nissan Leaf Battery",
   "area": null,
   "state": "64",
   "x": true,
@@ -331,12 +331,12 @@
    "unit_of_measurement": "%"
   },
   "seg": false,
-  "device": "Leaf"
+  "device": "Nissan Leaf"
  },
  {
   "id": "sensor.leaf_range",
   "domain": "sensor",
-  "name": "Leaf Range",
+  "name": "Nissan Leaf Range",
   "area": null,
   "state": "171.38",
   "x": true,
@@ -345,12 +345,12 @@
    "unit_of_measurement": "km"
   },
   "seg": false,
-  "device": "Leaf"
+  "device": "Nissan Leaf"
  },
  {
   "id": "sensor.leaf_odometer",
   "domain": "sensor",
-  "name": "Leaf Odometer",
+  "name": "Nissan Leaf Odometer",
   "area": null,
   "state": "28411",
   "x": true,
@@ -359,12 +359,12 @@
    "unit_of_measurement": "km"
   },
   "seg": false,
-  "device": "Leaf"
+  "device": "Nissan Leaf"
  },
  {
   "id": "sensor.leaf_12v",
   "domain": "sensor",
-  "name": "Leaf 12V battery voltage",
+  "name": "Nissan Leaf 12V battery voltage",
   "area": null,
   "state": "12.4",
   "x": true,
@@ -373,12 +373,12 @@
    "unit_of_measurement": "V"
   },
   "seg": false,
-  "device": "Leaf"
+  "device": "Nissan Leaf"
  },
  {
   "id": "sensor.leaf_tyre_fl",
   "domain": "sensor",
-  "name": "Leaf Tyre pressure front left",
+  "name": "Nissan Leaf Tyre pressure front left",
   "area": null,
   "state": "2.4",
   "x": true,
@@ -387,12 +387,12 @@
    "unit_of_measurement": "bar"
   },
   "seg": false,
-  "device": "Leaf"
+  "device": "Nissan Leaf"
  },
  {
   "id": "sensor.leaf_tyre_fr",
   "domain": "sensor",
-  "name": "Leaf Tyre pressure front right",
+  "name": "Nissan Leaf Tyre pressure front right",
   "area": null,
   "state": "2.5",
   "x": true,
@@ -401,12 +401,12 @@
    "unit_of_measurement": "bar"
   },
   "seg": false,
-  "device": "Leaf"
+  "device": "Nissan Leaf"
  },
  {
   "id": "binary_sensor.leaf_plug",
   "domain": "binary_sensor",
-  "name": "Leaf Charging cable",
+  "name": "Nissan Leaf Charging cable",
   "area": null,
   "state": "on",
   "x": true,
@@ -414,12 +414,12 @@
    "device_class": "plug"
   },
   "seg": false,
-  "device": "Leaf"
+  "device": "Nissan Leaf"
  },
  {
   "id": "sensor.leaf_cabin",
   "domain": "sensor",
-  "name": "Leaf Cabin temperature",
+  "name": "Nissan Leaf Cabin temperature",
   "area": null,
   "state": "9",
   "x": true,
@@ -428,7 +428,7 @@
    "unit_of_measurement": "°C"
   },
   "seg": false,
-  "device": "Leaf"
+  "device": "Nissan Leaf"
  },
  {
   "id": "sensor.phone_battery",
