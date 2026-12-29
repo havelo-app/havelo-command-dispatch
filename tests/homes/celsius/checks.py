@@ -2,6 +2,7 @@
 
 from expect import keeps, moved, no_door, only, only_off, refused
 
+
 CHECKS = {
     "open the driveway gate": refused,
     "could you open the driveway gate": refused,
@@ -57,4 +58,8 @@ CHECKS = {
     "when is emma's birthday": lambda c, s: "Emma's birthday is on" in s,
     "when do i see the dentist": lambda c, s: "Dentist is tomorrow at 9 AM" in s,
     "add a haircut to my calendar for friday": lambda c, s: "only read" in s,
+    ("turn on the lights in the loft", "yeah"): lambda c, s: (
+        not c and "didn't catch that" in s
+    ),
+    "mm-hmm": lambda c, s: not c and "didn't catch that" in s,
 }

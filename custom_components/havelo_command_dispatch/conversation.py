@@ -151,13 +151,21 @@ WHAT_CAN_YOU_DO = re.compile(
 )
 CANNOT = "I can't do that yet."
 YES = re.compile(
-    r"^\W*(yes|yeah|yep|yup|sure|please|do it|go ahead|correct|that['’]?s (it|right|the one))\b(\W+\w+){0,2}\W*$",
+    r"^\W*(yes|yeah|yep|yup|ok(?:ay)?|sure|please|do it|go ahead|correct|that['’]?s (it|right|the one))\b(\W+\w+){0,2}\W*$",
     re.IGNORECASE,
 )
 NO = re.compile(
     r"^\W*(no|nope|nah|never ?mind|forget (it|about it)|cancel|don['’]?t( bother)?)(\W+(thanks?|thank you|never ?mind|forget it))?\W*$",
     re.IGNORECASE,
 )
+# Not an answer to "Which room?". Speech recognition can hear one in the end of a
+# question that was spoken aloud.
+SOUNDS = re.compile(
+    r"^\W*((yes|yeah|yep|yup|ok(ay)?|right|alright|sure|well|so|oh|ah|a?ha|uh|um|er|huh"
+    r"|h?m+|mhm)\b\W*)+$",
+    re.IGNORECASE,
+)
+NOT_HEARD = "I didn't catch that. Ask me again."
 # What people say around the name when they answer "Which one?".
 AROUND_A_NAME = set(
     "the my our a that this one 1 in on at of by it its i mean meant think is"
@@ -441,6 +449,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         try:
             if waiting and NO.match(heard):
                 speech = "Okay, never mind."
+            elif SOUNDS.match(heard) and not (waiting and waiting.offer):
+                speech = NOT_HEARD
             else:
                 speech, asks = await self._async_act(home, text, user_input)
             failed = False
