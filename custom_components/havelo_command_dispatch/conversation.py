@@ -145,6 +145,7 @@ AROUND_A_NAME = set(
     " uh um oh please just both and room".split()
 )
 NO_DOORS = "I can't open, close or lock doors."
+ROOM_DONE = re.compile(r"(Turned (?:on|off)) the (?:lights|fans)")
 CANNOT_REST = "I can't do the rest yet."
 NONSENSE = (
     "The AI stopped making sense, so I'm restarting it. Ask me again in a minute."
@@ -209,9 +210,14 @@ def _targets(states: Iterable[State]) -> list[intent.IntentResponseTarget]:
 
 
 def _name_devices(response: intent.IntentResponse) -> None:
-    """Add the devices where Home Assistant read one and didn't say which."""
+    """Say which devices where Home Assistant's own answer leaves that out."""
+    states = response.matched_states
     if not response.success_results:
-        response.success_results = _targets(response.matched_states)
+        response.success_results = _targets(states)
+    # It says "the fans" for a room's only fan.
+    speech = response.speech.get("plain", {}).get("speech", "")
+    if len(states) == 1 and (done := ROOM_DONE.fullmatch(speech)):
+        response.async_set_speech(f"{done[1]} {states[0].name}.")
 
 
 def _only_names(home: Home, heard: str) -> bool:
@@ -377,9 +383,9 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 intent_filter=partial(_is_left_to_us, user_input.text),
             )
         ):
-            speech = response.speech.get("plain", {}).get("speech", "")
             _LOGGER.debug("%s: Home Assistant's own sentence", heard)
             _name_devices(response)
+            speech = response.speech.get("plain", {}).get("speech", "")
             chat_log.async_add_assistant_content_without_tools(
                 conversation.AssistantContent(
                     agent_id=user_input.agent_id, content=speech

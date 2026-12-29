@@ -32,5 +32,6 @@ set the lounge heating to 21.5
 turn on all the lights except the landing
 turn off all the lights except the kitchen
 turn on every light in the house
+turn on the box room lights
 turn off every light except the floor lamp
 turn off all the lights but keep the worktop lights on
