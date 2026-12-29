@@ -12,7 +12,7 @@ from homeassistant.util import dt as dt_util
 
 from .calendars import say_moment
 from .forms import WHEN_IT_WAS
-from .home import Home, words
+from .home import COMMON, Home, words
 from .weather import WEEKDAYS
 
 _LOGGER = logging.getLogger(__name__)
@@ -52,8 +52,12 @@ OFF = re.compile(r"\boff\b", re.IGNORECASE)
 LOCK = re.compile(r"\b(un)?lock(s|ed|ing)?\b", re.IGNORECASE)
 UNLOCK = re.compile(r"\b(unlock|open)\w*\b", re.IGNORECASE)
 WHICH_DOOR = re.compile(
-    r"\b(?!(?:the|a|any|my|our)\b)\w+ (door|gate|lock)\b", re.IGNORECASE
+    r"\b(?!(?:the|a|any|my|our|i|we|you|he|she|they|to)\b)\w+ (door|gate|lock)\b",
+    re.IGNORECASE,
 )
+
+ANY_DOOR = re.compile(r"\b(doors?|gates?|locks|everything|place|up)\b", re.IGNORECASE)
+WHEN = set("locked unlocked last yesterday today morning evening tonight".split())
 
 STARTED = {"on", "open", "opening", "unlocked", "cleaning"}
 ENDED = {"off", "closed", "closing", "locked", "docked", "returning", "standby"}
@@ -328,7 +332,9 @@ def show_locks(hass: HomeAssistant, home: Home, text: str) -> str:
         own = set(words(" ".join((lock.name, *lock.aliases, lock.area or ""))))
         shared[lock] = len(own & said)
     best = max(shared.values(), default=0)
-    if not best and WHICH_DOOR.search(text):
+    # "Is my car locked" isn't about the front door.
+    names_other = said - COMMON - WHEN and not ANY_DOOR.search(text)
+    if not best and (names_other or WHICH_DOOR.search(text)):
         return ""
     states = [
         hass.states.get(lock.entity_id) for lock in shared if shared[lock] == best

@@ -32,6 +32,9 @@ CHECKS = {
     "when was my car last plugged in": lambda c, s: re.search(
         r"last plugged in (yesterday|\w+day) at", s
     ),
+    "is my car locked": says("I can't find that"),
+    "did i lock the car": missing,
+    "did i lock up": says("Front Door Lock is locked."),
     "what's the battery level of the galaxy tab": says("Galaxy Tab S11", "67%"),
     "what's the battery of my watch": says("Galaxy Watch 8", "71%"),
     "what is the battery life of my bicycle": missing,
