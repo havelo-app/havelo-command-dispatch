@@ -7,10 +7,11 @@
   save [FILE|TEXT] send requests and store the replies in expected.tsv
   check            the home's checks.py, with pass or fail
   weather          weather answers for services with different forecasts, no AI
+  nonsense         a pretend AI that writes nonsense, in a test home of its own
   stop             remove the test home
   run [HOME...]    all of the above for each home, or every one in homes/
 
-ask, check, weather and run fail if anything is wrong. A reply that only words
+ask, check, weather, nonsense and run fail if anything is wrong. A reply that only words
 the same thing differently isn't.
 
 OLLAMA_URL is the address of the AI server, http://localhost:11434 if it's not
@@ -45,6 +46,8 @@ IMAGE = "ghcr.io/home-assistant/home-assistant:" + os.environ.get(
     "HOME_ASSISTANT", "stable"
 )
 MODEL = os.environ.get("OLLAMA_MODEL", "ministral-3:8b")
+# The pretend AI in nonsense_ai.py, which runs inside the test home.
+NONSENSE = "http://127.0.0.1:8198"
 LOGIN = {"username": "t", "password": "voice-test-1"}
 CHANGES = (
     *("cover", "light", "fan", "switch", "media_player", "lock", "climate"),
@@ -175,7 +178,7 @@ def home_folder():
     )
 
 
-async def start(which=HERE / "homes" / "celsius"):
+async def start(which=HERE / "homes" / "celsius", ollama=OLLAMA, model=MODEL):
     folder = Path(which).resolve()
     docker("rm", "-f", NAME, check=False)
     label = f"home={folder}"
@@ -192,6 +195,9 @@ async def start(which=HERE / "homes" / "celsius"):
             config.write(LOGGING)
         docker("cp", "-q", f"{made}/.", f"{NAME}:/config")
     docker("start", NAME)
+    if ollama == NONSENSE:
+        docker("cp", "-q", str(HERE / "nonsense_ai.py"), f"{NAME}:/tmp/ai.py")
+        docker("exec", "-d", NAME, "python3", "/tmp/ai.py")
     for _ in range(90):
         try:
             urllib.request.urlopen(URL + "/api/onboarding", timeout=2)
@@ -208,10 +214,10 @@ async def start(which=HERE / "homes" / "celsius"):
         post(f"/api/onboarding/{step}", {}, token)
     flows = "/api/config/config_entries/flow"
     flow = post(flows, {"handler": DOMAIN, "show_advanced_options": False}, token)
-    step = post(f"{flows}/{flow['flow_id']}", {"url": OLLAMA}, token)
+    step = post(f"{flows}/{flow['flow_id']}", {"url": ollama}, token)
     if step.get("errors"):
-        sys.exit(f"The test home can't use the AI at {OLLAMA}: {step['errors']}")
-    post(f"{flows}/{flow['flow_id']}", {"model": MODEL}, token)
+        sys.exit(f"The test home can't use the AI at {ollama}: {step['errors']}")
+    post(f"{flows}/{flow['flow_id']}", {"model": model}, token)
     async with Socket(token) as home:
         await home.service("finish", domain=DOMAIN)
         await asyncio.sleep(3)
@@ -222,7 +228,7 @@ async def start(which=HERE / "homes" / "celsius"):
         # The first request also loads the model.
         await home.ask("how many fans are on")
         version = (await home.send(type="get_config"))["version"]
-    print(f"Home Assistant {version}, {MODEL}, {count} exposed devices", flush=True)
+    print(f"Home Assistant {version}, {model}, {count} exposed devices", flush=True)
 
 
 def expected(file):
@@ -339,8 +345,36 @@ def weather():
     return subprocess.run(["docker", "exec", NAME, *test]).returncode == 0
 
 
+async def nonsense():
+    """Break a pretend AI in every way it can, and see that nothing happens."""
+
+    def ai(path):
+        code = f"import urllib.request as u; print(u.urlopen('{NONSENSE}{path}').read().decode())"
+        done = ("docker", "exec", NAME, "python3", "-c", code)
+        return subprocess.run(done, check=True, capture_output=True, text=True).stdout
+
+    await start(ollama=NONSENSE, model="pretend")
+    text, right = "it's too bright, kill the bedside lamp", 0
+    async with Socket(log_in()) as home:
+        for how in ("", "gaps", "stuck", "once", ""):
+            count = json.loads(ai(f"/break/{how}"))["unloads"]
+            said, changed, _ = await home.ask(text)
+            await asyncio.sleep(1)
+            again = json.loads(ai("/unloads"))["unloads"] - count
+            names = [new["attributes"]["friendly_name"] for _, new in changed.values()]
+            if how:
+                good = not names and "stopped making sense" in said and again == 1
+            else:
+                good = names == ["Bedside Lamp"] and not again
+            right += good
+            print("PASS" if good else "FAIL", how or "working", "|", said, names, again)
+    docker("rm", "-f", NAME, check=False)
+    print(f"=== {right} of 5 with an AI that breaks", flush=True)
+    return right == 5
+
+
 async def run(homes):
-    good = True
+    good = await nonsense()
     for number, home in enumerate(homes or sorted((HERE / "homes").iterdir())):
         print(f"\n## {Path(home).name}", flush=True)
         await start(home)
@@ -363,6 +397,8 @@ if __name__ == "__main__":
         sys.exit(not asyncio.run(check()))
     elif command == "weather":
         sys.exit(not weather())
+    elif command == "nonsense":
+        sys.exit(not asyncio.run(nonsense()))
     elif command == "run":
         sys.exit(not asyncio.run(run(rest)))
     elif command == "stop":

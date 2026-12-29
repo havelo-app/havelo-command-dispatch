@@ -1,6 +1,7 @@
-"""The two Ollama calls Havelo Command Dispatch needs."""
+"""The Ollama calls Havelo Command Dispatch needs."""
 
 import logging
+import re
 from typing import Any
 
 import aiohttp
@@ -8,6 +9,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 _LOGGER = logging.getLogger(__name__)
+
+# A model that works leaves no long gaps in a form, and doesn't get stuck on a word.
+GAP = re.compile(r"\s{4,}")
+STUCK = re.compile(r"([^\s\"]{1,20}?)(?:\s*\1){11,}")
+
+
+class NonsenseError(Exception):
+    """The model writes nonsense until it's loaded again.
+
+    It happens when a graphics driver cancels some of its work, for one.
+    """
 
 
 async def async_models(hass: HomeAssistant, url: str) -> list[str]:
@@ -52,4 +64,17 @@ async def async_chat(
         answer.get("eval_duration", 0) / 1e9,
         answer.get("total_duration", 0) / 1e9,
     )
-    return answer["message"]["content"]
+    content = answer["message"]["content"]
+    if STUCK.search(content) or (schema and GAP.search(content)):
+        raise NonsenseError(content[:80])
+    return content
+
+
+async def async_unload(hass: HomeAssistant, url: str, model: str) -> None:
+    """Take the model out of memory. The next chat loads it again."""
+    async with async_get_clientsession(hass).post(
+        f"{url}/api/generate",
+        json={"model": model, "keep_alive": 0},
+        timeout=aiohttp.ClientTimeout(total=30),
+    ) as response:
+        response.raise_for_status()

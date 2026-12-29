@@ -86,7 +86,7 @@ from .forms import (
     which_schema,
 )
 from .home import COMMON, KINDS, Device, Home, words
-from .ollama import async_chat
+from .ollama import NonsenseError, async_chat, async_unload
 from .others import about_music, busy_players, is_tv, join
 
 _LOGGER = logging.getLogger(__name__)
@@ -145,6 +145,9 @@ AROUND_A_NAME = set(
 )
 NO_DOORS = "I can't open, close or lock doors."
 CANNOT_REST = "I can't do the rest yet."
+NONSENSE = (
+    "The AI stopped making sense, so I'm restarting it. Ask me again in a minute."
+)
 NO_WEATHER = "I can't see the weather. Expose a weather entity to Assist in Home Assistant first."
 OUTDOORS = re.compile(r"\b(outside|outdoors?|out)\b", re.IGNORECASE)
 STALE_AIR = re.compile(
@@ -304,15 +307,29 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         await super().async_added_to_hass()
         self._async_warm_up_soon()
 
-    def _async_warm_up_soon(self) -> None:
+    def _async_warm_up_soon(self, reload: bool = False) -> None:
         self.platform.config_entry.async_create_background_task(
-            self.hass, self._async_warm_up(), "havelo_command_dispatch_warm_up"
+            self.hass, self._async_warm_up(reload), "havelo_command_dispatch_warm_up"
         )
 
-    async def _async_warm_up(self) -> None:
+    async def _async_warm_up(self, reload: bool) -> None:
+        home = Home.async_read(self.hass)
         try:
-            await self._async_fill_in(Home.async_read(self.hass), "hello")
-        except (aiohttp.ClientError, TimeoutError, KeyError, ValueError) as err:
+            if not reload:
+                try:
+                    await self._async_fill_in(home, "hello")
+                    return
+                except NonsenseError as err:
+                    _LOGGER.warning("%s wrote %r", self._model, str(err))
+            await async_unload(self.hass, self._url, self._model)
+            await self._async_fill_in(home, "hello")
+        except (
+            aiohttp.ClientError,
+            TimeoutError,
+            KeyError,
+            ValueError,
+            NonsenseError,
+        ) as err:
             _LOGGER.warning("Couldn't load %s: %s", self._model, err)
 
     async def _async_handle_message(
@@ -383,9 +400,16 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 speech, asks = await self._async_act(home, text, user_input)
         except UnsureError as unsure:
             speech, asks, question = unsure.speech, True, unsure
-        except (aiohttp.ClientError, TimeoutError) as err:
+        except TimeoutError:
+            _LOGGER.warning("The AI server took too long to answer")
+            speech = "The AI took too long to answer. Ask me again in a minute."
+        except aiohttp.ClientError as err:
             _LOGGER.warning("The AI server didn't answer: %s", err)
             speech = "The AI server isn't answering."
+        except NonsenseError as err:
+            _LOGGER.warning("%s wrote %r", self._model, str(err))
+            self._async_warm_up_soon(reload=True)
+            speech = NONSENSE
         except (KeyError, TypeError, ValueError) as err:
             _LOGGER.warning("The AI's answer couldn't be used: %s", err)
             speech = "Sorry, I didn't understand that."
