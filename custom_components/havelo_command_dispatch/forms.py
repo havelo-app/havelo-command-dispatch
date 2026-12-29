@@ -366,6 +366,10 @@ STARTS_ASKING = re.compile(
     re.IGNORECASE,
 )
 POINTS_BACK = re.compile(r"\b(it|them|they|that|those|these|this|one|ones)\b", re.I)
+NAMED_THING = re.compile(
+    r"\b(?:the|my|our|his|her|their|\w+['’]s) (?:(?:last|next|first|other|only|same) )?(\w+)",
+    re.IGNORECASE,
+)
 # General knowledge, not today's weather.
 KNOWLEDGE = re.compile(r"^\W*(why|how do|how does|who|explain)\b", re.IGNORECASE)
 # "Can I wash the car tomorrow?" may depend on it.
@@ -722,6 +726,25 @@ def questions_and_commands(home: Home, text: str) -> list[str]:
     if first[0] == "ask" and home.rooms_in(first[1]) and not home.rooms_in(second[1]):
         return [text]
     return [part for _, part in told]
+
+
+def names_unknown(home: Home, text: str) -> bool:
+    """Whether this asks about something that isn't in the home, like a pool pump.
+
+    The AI can only pick what is there, so it answers with shades or a door.
+    """
+    if not is_question(text) or kinds_in(text) or IN_PLACE.search(text):
+        return False
+    known = set(COMMON).union(*KIND_WORDS.values(), *MEANS.values())
+    known |= {word for room in home.rooms for word in home.room_words(room)}
+    for device in (*home.devices, *home.others, *home.readings):
+        known.update(words(" ".join((device.name, *device.aliases))))
+    return any(
+        word not in known
+        and not any(p.search(word) for p in (READING, STATE_WORDS, ALL_OF_IT, CLOCK))
+        for match in NAMED_THING.finditer(text)
+        for word in words(match[1])
+    )
 
 
 def plans_ahead(home: Home, text: str) -> bool:

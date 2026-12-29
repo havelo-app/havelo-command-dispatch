@@ -76,6 +76,7 @@ from .forms import (
     may_mean_some,
     may_name_place,
     moves_door,
+    names_unknown,
     needs_wide,
     opening,
     pick_schema,
@@ -165,6 +166,7 @@ SOUNDS = re.compile(
     re.IGNORECASE,
 )
 NOT_HEARD = "I didn't catch that. Ask me again."
+NOT_FOUND = "I can't find that. It may not be exposed to Assist in Home Assistant."
 # "When did it last open": a state is only about now.
 LOOKS_BACK = re.compile(
     r"\bwhen (did|was|were)\b|\blast time\b|\bhow long ago\b|^\W*did\b.*\blast\b",
@@ -261,6 +263,14 @@ def _only_names(home: Home, heard: str) -> bool:
     for device in (*home.devices, *home.others):
         known.update(words(" ".join((device.name, *device.aliases))))
     return bool(said := set(words(heard))) and said <= known | AROUND_A_NAME
+
+
+def _is_asked(action: dict[str, Any], text: str) -> bool:
+    """Whether a check is about what they said, and not the nearest thing there is."""
+    if action["what"] == "sensor":
+        measure = words(action.get("measure") or "")
+        return is_one(action) or bool(set(measure) & set(words(text)))
+    return is_one(action) or action["what"] not in (*SIMPLE, "everything")
 
 
 def _looks_back(home: Home, text: str) -> bool:
@@ -595,6 +605,11 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if wanted and len(wanted) < len(actions) and not wide and is_several(text):
                 continue
             left_out = any(action["do"] == "not possible" for action in actions)
+            if names_unknown(home, text):
+                wanted = [action for action in wanted if _is_asked(action, text)]
+                talks = all(action["do"] == "answer" for action in actions)
+                if wide and not wanted and not talks:
+                    return NOT_FOUND, False
             if not (STATE_WORDS.search(text) or kinds_in(text)):
                 wanted = [
                     action
@@ -1034,6 +1049,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 return False
             if CLOCK.search(text) or home.named(text):
                 return True
+            if names_unknown(home, text):
+                return False
             # It can answer about a speaker that shares a room's name, or count a
             # group as one more light.
             return not (

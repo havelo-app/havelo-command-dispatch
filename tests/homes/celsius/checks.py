@@ -2,7 +2,13 @@
 
 from expect import keeps, moved, no_door, only, only_off, refused
 
+NOT_FOUND = "I can't find that. It may not be exposed to Assist in Home Assistant."
 DENTIST = "Dentist at 9 AM"
+
+
+def missing(changes, speech):
+    """Not an answer about whatever else there is."""
+    return not changes and speech == NOT_FOUND
 
 
 CHECKS = {
@@ -60,6 +66,9 @@ CHECKS = {
     "when is emma's birthday": lambda c, s: "Emma's birthday is on" in s,
     "when do i see the dentist": lambda c, s: "Dentist is tomorrow at 9 AM" in s,
     "add a haircut to my calendar for friday": lambda c, s: "only read" in s,
+    "is the pool pump on": missing,
+    "is the sprinkler running": missing,
+    "is the hallway camera recording": missing,
     "did the kitchen smoke detector last go off": lambda c, s: (
         "only tell how things are now" in s and "Smoke is clear" in s
     ),
