@@ -166,6 +166,12 @@ SOUNDS = re.compile(
     re.IGNORECASE,
 )
 NOT_HEARD = "I didn't catch that. Ask me again."
+# "When did it last open": a state is only about now.
+LOOKS_BACK = re.compile(
+    r"\bwhen (did|was|were)\b|\blast time\b|\bhow long ago\b|^\W*did\b.*\blast\b",
+    re.IGNORECASE,
+)
+ONLY_NOW = "I can only tell how things are now."
 TELL_ME = re.compile(r"\b(tell me|let me know)\b", re.IGNORECASE)
 # What people say around the name when they answer "Which one?".
 AROUND_A_NAME = set(
@@ -256,6 +262,14 @@ def _only_names(home: Home, heard: str) -> bool:
     for device in (*home.devices, *home.others):
         known.update(words(" ".join((device.name, *device.aliases))))
     return bool(said := set(words(heard))) and said <= known | AROUND_A_NAME
+
+
+def _looks_back(home: Home, text: str) -> bool:
+    """Whether they ask when something was, and no sensor holds that time."""
+    return bool(LOOKS_BACK.search(text)) and not any(
+        state.attributes.get("device_class") == "timestamp"
+        for state in home.shown.values()
+    )
 
 
 def _repeats(
@@ -454,6 +468,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 speech = NOT_HEARD
             else:
                 speech, asks = await self._async_act(home, text, user_input)
+                if home.shown and not home.events and _looks_back(home, text):
+                    speech = f"{ONLY_NOW} {speech}"
             failed = False
         except UnsureError as unsure:
             speech, asks, question, failed = unsure.speech, True, unsure, False
