@@ -4,6 +4,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.const import ATTR_ENTITY_ID, UnitOfTemperature
@@ -95,11 +96,13 @@ class Home:
         others: list[Device],
         aliases: dict[str, list[str]],
         doors: list[Device],
+        calendars: list[Device],
         celsius: bool = False,
     ) -> None:
         """Keep the devices and the rooms they are in."""
         self.celsius = celsius
         self._doors = doors
+        self.calendars = calendars
         self.devices = devices
         self.others = others
         self.rooms = sorted({d.area for d in (*devices, *others) if d.area})
@@ -109,6 +112,7 @@ class Home:
         self.failed: dict[str, State] = {}
         self.unchanged: dict[str, State] = {}
         self.choices: list[str] = []
+        self.events: list[dict[str, Any]] = []
 
     @classmethod
     @callback
@@ -117,8 +121,8 @@ class Home:
         entities, areas = er.async_get(hass), ar.async_get(hass)
         device_registry = dr.async_get(hass)
         groups = get_group_entities(hass)
-        devices, others, doors = [], [], []
-        domains = (*KINDS, *OTHER_KINDS, "lock", "sensor", "binary_sensor")
+        devices, others, doors, calendars = [], [], [], []
+        domains = (*KINDS, *OTHER_KINDS, "lock", "sensor", "binary_sensor", "calendar")
         for state in hass.states.async_all(domains):
             kind = state.attributes.get("device_class")
             if not async_should_expose(hass, "conversation", state.entity_id):
@@ -148,18 +152,22 @@ class Home:
                 aliases,
                 area.name if area else None,
             )
+            if state.domain == "calendar":
+                calendars.append(device)
+                continue
             if state.domain == "lock" or (state.domain == "cover" and not simple):
                 doors.append(device)
             if state.domain != "lock":
                 (devices if simple else others).append(device)
         # A steady order lets the AI server reuse what it already read.
-        for found in (devices, others):
+        for found in (devices, others, calendars):
             found.sort(key=lambda device: (device.name, device.entity_id))
         return cls(
             devices,
             others,
             {area.name: sorted(area.aliases) for area in areas.async_list_areas()},
             doors,
+            calendars,
             hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS,
         )
 

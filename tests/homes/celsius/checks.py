@@ -1,4 +1,4 @@
-"""Doors, small moves, dimming, exceptions and °C in this home."""
+"""Doors, small moves, dimming, exceptions, °C and calendars in this home."""
 
 from expect import keeps, moved, no_door, only, only_off, refused
 
@@ -39,4 +39,10 @@ CHECKS = {
     ),
     "will it rain tomorrow": lambda c, s: not c and "80%" in s and "tomorrow" in s,
     "will it snow at the weekend": lambda c, s: not c and "snow" in s.lower(),
+    "do i have any events tomorrow": lambda c, s: "Dentist at 9 AM, Lunch" in s,
+    "what are we up to tomorrow evening": lambda c, s: "Football practice" in s,
+    "am i busy tomorrow": lambda c, s: "Three events tomorrow" in s,
+    "when is emma's birthday": lambda c, s: "Emma's birthday is on" in s,
+    "when do i see the dentist": lambda c, s: "Dentist is tomorrow at 9 AM" in s,
+    "add a haircut to my calendar for friday": lambda c, s: "only read" in s,
 }

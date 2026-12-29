@@ -318,5 +318,25 @@
    "features": "6"
   },
   "seg": false
+ },
+ {
+  "id": "calendar.family",
+  "domain": "calendar",
+  "name": "Family",
+  "area": null,
+  "state": "off",
+  "x": true,
+  "attrs": {},
+  "seg": false
+ },
+ {
+  "id": "calendar.work",
+  "domain": "calendar",
+  "name": "Work",
+  "area": null,
+  "state": "off",
+  "x": true,
+  "attrs": {},
+  "seg": false
  }
 ]

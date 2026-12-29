@@ -17,6 +17,7 @@ MORE = {
     "todo": "list",
 }
 WEATHER = "weather"
+CALENDAR = "calendar"
 KIND_WORDS = {
     "lights": {"light", "lamp", "chandelier", "sconce", "pendant"},
     "shades": {
@@ -151,6 +152,8 @@ what: lights, shades, fans, switches, everything (lights and fans together), the
 Cold: thermostat warmer. Too loud: TV or speaker quieter. Out of something, or need to buy it: list add. A percent with no device named means lights."""
 WEATHER_PROMPT = """
 what can also be weather. It answers questions about outdoors: rain, snow, wind, how cold or warm it is or will be outside, and what to wear or bring. about is general for how it looks."""
+CALENDAR_PROMPT = """
+what can also be calendar. It answers questions about plans: events and appointments, what they have on, or whether they are free or busy."""
 # Quoting the person first makes a small AI far better at choosing.
 PICK_PROMPT = """only look at the listed devices. said: the exact words the person used for the device. device: the listed device those words mean, by any part of its name, or "none of these" when they mean a room, a person, another device or something else. do: what it should do. A question is always check."""
 WHICH_PROMPT = """only find which of the listed devices a person means. said: the exact words they used for those devices. devices: the listed devices those words describe, by name, number, place or what they look like, or "all of them" when they mean every one, the whole room, or don't say which."""
@@ -226,6 +229,16 @@ WEATHER_EXAMPLES = (
     (
         "how is it looking out there",
         '{"actions":[{"what":"weather","do":"check","when":"now","about":"general"}]}',
+    ),
+)
+CALENDAR_EXAMPLES = (
+    (
+        "am I free tomorrow",
+        '{"actions":[{"what":"calendar","do":"check","when":"tomorrow"}]}',
+    ),
+    (
+        "what do we have on this weekend",
+        '{"actions":[{"what":"calendar","do":"check","when":"weekend"}]}',
     ),
 )
 WHICH_EXAMPLES = (
@@ -322,6 +335,20 @@ OUTSIDE = re.compile(
     r"\b(weather|forecast|rain\w*|umbrella|drizzl\w*|showers|downpour|snow\w*|blizzard"
     r"|storm\w*|thunder\w*|sunny|cloudy|overcast|foggy|wind|windy|breezy|muggy|sunscreen"
     r"|jacket|coat|sweater|brolly|outside|outdoors?|uv|(cold|hot|warm|chilly|nice|freezing) out)\b",
+    re.IGNORECASE,
+)
+PLAN_WORDS = re.compile(
+    r"\b(calendars?|agenda|appointments?|events?|meetings?|schedules?|scheduled)\b",
+    re.IGNORECASE,
+)
+HAS_TIME = re.compile(
+    r"\b(am i|are we|is \w+|will (i|we) be|if (i|we)['’]?(m| am|re| are)) (\w+ )?(free|busy|available|booked)\b"
+    r"|\b(any|my|our|have) plans\b",
+    re.IGNORECASE,
+)
+CHANGES_PLANS = re.compile(
+    r"^\W*((please|can|could|would|will|you) )*(add|create|put|make|book|schedule|plan|cancel"
+    r"|delete|remove|move|reschedule|change)\b.*\b(calendars?|appointments?|events?|meetings?)\b",
     re.IGNORECASE,
 )
 AHEAD = re.compile(
@@ -557,7 +584,7 @@ def settle_kinds(
         action
         for action in settled
         if not is_one(action)
-        and action["what"] not in {*said, WEATHER, "everything"}
+        and action["what"] not in {*said, WEATHER, CALENDAR, "everything"}
         and action["do"] in ("on", "off", "pause", "check")
         and not calls_for(text, action)
     ]
@@ -679,6 +706,34 @@ def asks_weather(text: str) -> bool:
     )
 
 
+def asks_calendar(text: str) -> bool:
+    """Whether this can only be about the calendar. The AI finds the other ways to ask."""
+    return bool(
+        (PLAN_WORDS.search(text) or (HAS_TIME.search(text) and AHEAD.search(text)))
+        and not kinds_in(text)
+        and not OUTSIDE.search(text)
+        and not KNOWLEDGE.search(text)
+        and (is_question(text) or ASKING.search(text) or not COMMANDS.search(text))
+        and not changes_calendar(text)
+    )
+
+
+def changes_calendar(text: str) -> bool:
+    """Whether they want an event added, moved or gone."""
+    return bool(CHANGES_PLANS.search(text) and not kinds_in(text))
+
+
+def may_ask_calendar(home: Home, text: str) -> bool:
+    """Whether this could be about someone's plans: "am I busy on Friday?"."""
+    return bool(
+        home.calendars
+        and (is_question(text) or ASKING.search(text))
+        and not (kinds_in(text) or home.rooms_in(text))
+        and not (OUTSIDE.search(text) or KNOWLEDGE.search(text))
+        and not READING.search(text)
+    )
+
+
 def waits_on_weather(text: str) -> bool:
     """Whether something should only happen in some weather."""
     return bool(
@@ -697,6 +752,8 @@ def needs_wide(home: Home, text: str) -> bool:
         AHEAD.search(text) if not kinds_in(text) else ASKING.search(text)
     ):
         return True
+    if may_ask_calendar(home, text) and AHEAD.search(text):
+        return True
     return bool(kinds_in(text) & set(MORE.values())) or bool(
         QUESTION.search(text) and READING.search(text) and not kinds_in(text)
     )
@@ -709,8 +766,12 @@ def opening(home: Home) -> list[dict[str, str]]:
     tasks = (
         (
             WIDE,
-            WIDE_PROMPT + (WEATHER_PROMPT if weather else ""),
-            WIDE_EXAMPLES + (WEATHER_EXAMPLES if weather else ()),
+            WIDE_PROMPT
+            + (WEATHER_PROMPT if weather else "")
+            + (CALENDAR_PROMPT if home.calendars else ""),
+            WIDE_EXAMPLES
+            + (WEATHER_EXAMPLES if weather else ())
+            + (CALENDAR_EXAMPLES if home.calendars else ()),
         ),
         (PICK, PICK_PROMPT, PICK_EXAMPLES),
         (WHICH, WHICH_PROMPT, WHICH_EXAMPLES),
@@ -970,6 +1031,8 @@ def schema(home: Home, text: str, wide: bool) -> dict[str, Any]:
             {"when": _choice(*WHEN), "about": _choice(*ABOUT)},
             required=("when", "about"),
         )
+    if wide and may_ask_calendar(home, text):
+        form([CALENDAR], ["check"], {"when": _choice(*WHEN)}, required=("when",))
     if wide:
         form([CHAT], ["answer", "not possible"], {})
     else:

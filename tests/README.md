@@ -24,7 +24,7 @@ An AI server usually answers one request at a time, so don't run two of these at
 
 | Home | What it is |
 |---|---|
-| `homes/celsius` | Small, in °C, with a gate, a day-and-night forecast and British words |
+| `homes/celsius` | Small, in °C, with a gate, two calendars, a day-and-night forecast and British words |
 | `homes/no-rooms` | A home where nobody has made a room yet |
 
 A home is a folder with:

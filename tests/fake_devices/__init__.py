@@ -28,6 +28,7 @@ DOMS = [
     "scene",
     "todo",
     "weather",
+    "calendar",
 ]
 
 

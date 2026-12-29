@@ -1,8 +1,10 @@
 """Thermostats, humidifiers, TVs and speakers, vacuums, scenes, lists and sensors."""
 
+import asyncio
 import logging
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from statistics import median
 from typing import Any
 
@@ -14,6 +16,17 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
+from .calendars import (
+    BEFORE,
+    FAR,
+    SOON,
+    Event,
+    answer_days,
+    answer_when,
+    looks_for_one,
+    read,
+    stretch,
+)
 from .forms import DOWN, LEFT_ALONE, UP, kinds_in
 from .home import Device, Home, words
 from .weather import FORECASTS, Forecast, elsewhere
@@ -30,6 +43,8 @@ MEASURES = {
     "motion": ("motion", "occupancy", "presence"),
     "doors and windows": ("door", "window", "opening", "garage_door", "garage", "gate"),
 }
+# As many as an app can show next to an answer.
+MOST_EVENTS = 20
 SHOPPING = set(words("shopping grocery groceries"))
 
 
@@ -139,6 +154,7 @@ class Others:
             "list": self._list,
             "sensor": self._sensor,
             "weather": self._weather,
+            "calendar": self._calendar,
         }[self.action["what"]]()
 
     async def _call(
@@ -729,6 +745,70 @@ class Others:
                 continue
             found[kind] = answer[state.entity_id]["forecast"]
         return found
+
+    async def _events(
+        self, calendars: list[State], start: datetime, end: datetime
+    ) -> list[Event] | None:
+        """Read the calendars. One that fails doesn't hide the others."""
+
+        async def one(state: State) -> list[Event] | None:
+            try:
+                answer = await self.hass.services.async_call(
+                    "calendar",
+                    "get_events",
+                    {
+                        "entity_id": state.entity_id,
+                        "start_date_time": start.isoformat(),
+                        "end_date_time": end.isoformat(),
+                    },
+                    blocking=True,
+                    context=self.context,
+                    return_response=True,
+                )
+            except (HomeAssistantError, ValueError) as err:
+                _LOGGER.warning("No events from %s: %s", state.name, err)
+                self.home.failed[state.entity_id] = state
+                return None
+            found = answer[state.entity_id]["events"]
+            return read(state.entity_id, state.name, found)
+
+        read_ones = await asyncio.gather(*map(one, calendars))
+        if all(found is None for found in read_ones):
+            return None
+        return [event for found in read_ones for event in found or ()]
+
+    async def _calendar(self) -> Reply:
+        """Say what is on some day, or when something is."""
+        if BEFORE.search(self.text):
+            return Reply("I can only look ahead on the calendar.")
+        named = self.home.named(self.text, among=self.home.calendars)
+        calendars = [
+            state
+            for device in named or self.home.calendars
+            if (state := self.hass.states.get(device.entity_id))
+        ]
+        names = [device.name for device in named]
+        now = dt_util.now()
+        dead = Reply("The calendar isn't responding.")
+        if looks_for_one(self.text):
+            # Most are soon, and a year takes some services a while.
+            for ahead in (SOON, FAR):
+                events = await self._events(calendars, now, now + ahead)
+                if events is None:
+                    return dead
+                if found := answer_when(self.text, events, names, now):
+                    break
+            said, events = found or ("I didn't find that on the calendar.", [])
+        else:
+            asked = stretch(self.text, self.action.get("when") or "now", now)
+            events = await self._events(calendars, asked.start, asked.end)
+            if events is None:
+                return dead
+            said, events = answer_days(self.text, events, names, asked, now)
+        self.home.events = [event.shown() for event in events[:MOST_EVENTS]]
+        having = {event.calendar_id for event in events}
+        self.home.show(s for s in calendars if s.entity_id in having or not events)
+        return Reply(said)
 
     def _one_sensor(self, states: list[State]) -> Reply:
         """Read a sensor they called by name."""

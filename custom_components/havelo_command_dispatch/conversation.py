@@ -37,6 +37,7 @@ from .const import CONF_MODEL, CONF_URL
 from .forms import (
     ALL_OF_IT,
     ALL_OF_THEM,
+    CALENDAR,
     CHAT,
     CLOCK,
     COMMANDS,
@@ -60,7 +61,9 @@ from .forms import (
     WIDE,
     about_door,
     asks_ahead,
+    asks_calendar,
     asks_weather,
+    changes_calendar,
     fits_schema,
     has_more_parts,
     is_one,
@@ -150,6 +153,8 @@ CANNOT_REST = "I can't do the rest yet."
 NONSENSE = (
     "The AI stopped making sense, so I'm restarting it. Ask me again in a minute."
 )
+NO_CALENDAR = "I can't see a calendar. Expose one to Assist in Home Assistant first."
+ONLY_READS = "I can only read the calendar, not change it."
 NO_WEATHER = "I can't see the weather. Expose a weather entity to Assist in Home Assistant first."
 OUTDOORS = re.compile(r"\b(outside|outdoors?|out)\b", re.IGNORECASE)
 STALE_AIR = re.compile(
@@ -449,10 +454,13 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             conversation.AssistantContent(agent_id=user_input.agent_id, content=speech)
         )
         response = intent.IntentResponse(language=user_input.language)
-        choices = {"choices": list(dict.fromkeys(home.choices))}
-        response.async_set_speech(
-            speech, extra_data=choices if asks and home.choices else None
-        )
+        # For apps that show more than the words. Voice devices leave it out.
+        extra: dict[str, Any] = {}
+        if asks and home.choices:
+            extra["choices"] = list(dict.fromkeys(home.choices))
+        if home.events:
+            extra["events"] = home.events
+        response.async_set_speech(speech, extra_data=extra or None)
         # Not async_set_states: Home Assistant can answer that with only a beep.
         response.async_set_results(
             _targets((home.shown or home.unchanged).values()),
@@ -494,6 +502,16 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             return " ".join(outcome.said), outcome.asks
         if asks_weather(text) and not home.has(WEATHER) and FORECAST.search(text):
             return NO_WEATHER, False
+        if changes_calendar(text):
+            return ONLY_READS, False
+        if asks_calendar(text):
+            if not home.calendars:
+                return NO_CALENDAR, False
+            action = {"what": CALENDAR, "do": "check"}
+            outcome = await async_run(
+                self.hass, home, [action], text, user_input.context, here
+            )
+            return " ".join(outcome.said), False
         if CHANGES_NOTHING.search(text) and len(COMMANDS.findall(text)) < 2:
             return "Okay, I'm leaving that as it is.", False
         if waits(text) and not asks_weather(text):
@@ -868,9 +886,10 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         }
         have = {device.domain for device in (*home.devices, *home.others)}
         names = [name for domain, name in {**KINDS, **plural}.items() if domain in have]
-        weather = " and the weather" if home.has(WEATHER) else ""
+        more = ["the weather"] if home.has(WEATHER) else []
+        more += ["your calendar"] if home.calendars else []
         can = f"I can control {join(names)}, and answer" if names else "I can answer"
-        return f"{can} questions about your home{weather}."
+        return f"{can} questions about {join(['your home', *more])}."
 
     def _spares_tv(
         self, home: Home, user_input: conversation.ConversationInput
@@ -888,7 +907,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
     def _is_plain(self, home: Home, text: str) -> bool:
         """Whether Home Assistant's own matcher can be trusted with this."""
         # It only knows the weather right now, and drops "tomorrow".
-        if asks_weather(text):
+        if asks_weather(text) or asks_calendar(text) or changes_calendar(text):
             return False
         if is_question(text):
             if CLOCK.search(text) or home.named(text):

@@ -10,6 +10,7 @@ from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 
 from .forms import (
+    CALENDAR,
     DOMAIN_KINDS,
     DOWN,
     JOINED,
@@ -428,7 +429,7 @@ async def async_run(
             for a in actions
             if a not in asked
             and (
-                a["what"] == WEATHER
+                a["what"] in (WEATHER, CALENDAR)
                 or calls_for(text, a)
                 or apart & set(a.get("where") or ())
             )
@@ -441,7 +442,7 @@ async def async_run(
     if len(skies) > 1:
         best = next((a for a in skies if a.get("about") != "general"), skies[0])
         actions = [a for a in actions if a["what"] != WEATHER or a is best]
-    outdoors = all(a["what"] == WEATHER for a in actions)
+    outdoors = all(a["what"] in (WEATHER, CALENDAR) for a in actions)
     # "Is the back door open, there's a draught in here" is about that door.
     known = all(is_one(a) for a in actions) or (
         is_question(text) and home.named(text, among=[*home.devices, *home.others])
