@@ -2,11 +2,12 @@
 
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.const import ATTR_ENTITY_ID, UnitOfTemperature
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -103,6 +104,11 @@ class Home:
         self.others = others
         self.rooms = sorted({d.area for d in (*devices, *others) if d.area})
         self._aliases = {room: aliases.get(room, []) for room in self.rooms}
+        # What the answer is about, for apps that show devices next to the words.
+        self.shown: dict[str, State] = {}
+        self.failed: dict[str, State] = {}
+        self.unchanged: dict[str, State] = {}
+        self.choices: list[str] = []
 
     @classmethod
     @callback
@@ -156,6 +162,10 @@ class Home:
             doors,
             hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS,
         )
+
+    def show(self, states: Iterable[State]) -> None:
+        """Keep the devices that the answer is about."""
+        self.shown |= {state.entity_id: state for state in states}
 
     def has(self, domain: str) -> bool:
         """Whether this kind of device is in the home."""

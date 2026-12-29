@@ -512,7 +512,7 @@ async def async_run(
     outcome = Outcome()
     checks = [step for step in steps if step.do == "check"]
     if len(checks) > 1:
-        outcome.said.append(_overview(checks, extras, text))
+        outcome.said.append(_overview(home, checks, extras, text))
         steps = [step for step in steps if step.do != "check"]
     for step in steps:
         await _async_carry_out(hass, home, step, text, context, outcome)
@@ -756,6 +756,7 @@ def _plan(
     twins = named and len({d.name for d in devices}) == 1 and len(rooms) > 1
     if twins and do in RAISES and not home.rooms_in(text):
         if here not in rooms:
+            home.choices = home.choices or rooms
             return f"Which one: {join(rooms, 'or')}?"
         devices = [d for d in devices if d.area in (here, None)]
     if (
@@ -856,6 +857,7 @@ async def _async_carry_out(
         one = len(step.states) == 1
         names = step.states[0].name if one else f"The {kind}{place}"
         outcome.said.append(f"{names} {'is' if one else 'are'}n't responding.")
+        home.failed |= {state.entity_id: state for state in step.states}
         return
     if do == "check":
         outcome.said.append(_answer(home, ready, kind, place, text))
@@ -890,8 +892,15 @@ async def _async_carry_out(
         outcome.said.append(said)
         if said.endswith(ALREADY):
             outcome.idle.append(said)
+            home.unchanged |= {state.entity_id: state for state in done}
         else:
             outcome.changed = True
+            on = do in ("on", "open")
+            # "Lights on" isn't about the ones that were fully on.
+            moves = percent is None and do in ("on", "open", "off", "close")
+            still = [s for s in done if moves and _is_at(s, on)]
+            still = [s for s in still if not on or _level(s) in (None, 100)]
+            home.show([s for s in done if s not in still])
     if failed:
         names = (
             join([s.name for s in failed])
@@ -899,6 +908,7 @@ async def _async_carry_out(
             else f"{len(failed)} {kind}"
         )
         outcome.said.append(f"{names} didn't respond.")
+        home.failed |= {state.entity_id: state for state in failed}
 
 
 def _name_and_position(state: State) -> str:
@@ -910,6 +920,8 @@ def _name_and_position(state: State) -> str:
 def _answer(home: Home, states: list[State], kind: str, place: str, text: str) -> str:
     """Answer a question about one kind of device."""
     on = [state for state in states if _is_on(state)]
+    # A room's worth of devices is worth showing, even when nothing is on.
+    home.show(on or (states if len(states) < 9 else []))
     word = "open" if states[0].domain == "cover" else "on"
     if len(states) == 1:
         state = states[0]
@@ -943,7 +955,7 @@ def _answer(home: Home, states: list[State], kind: str, place: str, text: str) -
 
 
 def _overview(
-    steps: list[Step], extras: list[tuple[str, list[State]]], text: str
+    home: Home, steps: list[Step], extras: list[tuple[str, list[State]]], text: str
 ) -> str:
     """Answer a question about several kinds of device at once."""
     said = set(words(text))
@@ -964,6 +976,7 @@ def _overview(
     def describe(groups: list[tuple[str, list[State]]], word: str) -> str | None:
         parts, one = [], False
         for kind, states in groups:
+            home.show(states)
             # One TV is often listed more than once under the same name.
             names = list(dict.fromkeys(state.name for state in states))
             one = one or len(names) == 1

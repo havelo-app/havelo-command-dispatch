@@ -148,6 +148,7 @@ class Socket:
         answer = await self.send(
             type="conversation/process", text=text, language="en", agent_id=agent
         )
+        answers = [answer]
         for reply in replies:
             answer = await self.send(
                 type="conversation/process",
@@ -156,6 +157,7 @@ class Socket:
                 agent_id=agent,
                 conversation_id=answer["conversation_id"],
             )
+            answers.append(answer)
         took = time.time() - began
         await asyncio.sleep(0.4)
         after = await self.states()
@@ -166,6 +168,18 @@ class Socket:
             and level(old) != level(after[i])
             and not old["attributes"]["friendly_name"].startswith("All ")
         }
+        # Apps show the devices that an answer lists, so it has to list them all.
+        listed = {
+            target["id"]
+            for one in answers
+            for found in ("success", "failed")
+            for target in one["response"]["data"].get(found, ())
+        }
+        self.unlisted = [
+            old["attributes"]["friendly_name"]
+            for i, (old, _) in changed.items()
+            if i not in listed
+        ]
         speech = answer["response"]["speech"].get("plain") or {}
         return speech.get("speech") or "", changed, took
 
@@ -301,6 +315,9 @@ async def ask(what, save):
                 and (text in free or as_good(known[text], now, names))
                 else "DIFF"
             )
+            if home.unlisted:
+                mark = "DIFF"
+                print(f"          changed but not listed: {home.unlisted[:4]}")
             differ += mark == "DIFF"
             print(f"{mark} {took:4.1f}s {text} | {now[0]} | {did[:200]}", flush=True)
             if mark in ("DIFF", "word"):
@@ -331,7 +348,7 @@ async def check():
         for text, test in checks.CHECKS.items():
             turns = (text,) if isinstance(text, str) else text
             said, changed, _ = await home.ask(*turns)
-            good = test(changed, said)
+            good = test(changed, said) and not home.unlisted
             right += good
             print("PASS" if good else "FAIL", " / ".join(turns), "|", said, flush=True)
     print(f"=== {right} of {len(checks.CHECKS)} checks", flush=True)
@@ -365,7 +382,7 @@ async def nonsense():
             if how:
                 good = not names and "stopped making sense" in said and again == 1
             else:
-                good = names == ["Bedside Lamp"] and not again
+                good = names == ["Bedside Lamp"] and not (again or home.unlisted)
             right += good
             print("PASS" if good else "FAIL", how or "working", "|", said, names, again)
     docker("rm", "-f", NAME, check=False)

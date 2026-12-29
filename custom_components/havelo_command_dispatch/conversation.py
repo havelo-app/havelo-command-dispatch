@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import partial
 from typing import Any
@@ -10,7 +11,7 @@ from typing import Any
 import aiohttp
 from homeassistant.components import conversation
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -198,6 +199,21 @@ class Waiting:
         return f"{self.text}, {heard}"
 
 
+def _targets(states: Iterable[State]) -> list[intent.IntentResponseTarget]:
+    """Name devices the way Home Assistant's own answers do."""
+    kind = intent.IntentResponseTargetType.ENTITY
+    return [
+        intent.IntentResponseTarget(name=state.name, type=kind, id=state.entity_id)
+        for state in states
+    ]
+
+
+def _name_devices(response: intent.IntentResponse) -> None:
+    """Add the devices where Home Assistant read one and didn't say which."""
+    if not response.success_results:
+        response.success_results = _targets(response.matched_states)
+
+
 def _only_names(home: Home, heard: str) -> bool:
     """Whether this can only be an answer, such as "the living room one"."""
     known = {word for room in home.rooms for word in home.room_words(room)}
@@ -363,6 +379,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         ):
             speech = response.speech.get("plain", {}).get("speech", "")
             _LOGGER.debug("%s: Home Assistant's own sentence", heard)
+            _name_devices(response)
             chat_log.async_add_assistant_content_without_tools(
                 conversation.AssistantContent(
                     agent_id=user_input.agent_id, content=speech
@@ -389,6 +406,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 not answers or is_question(heard)
             ):
                 _LOGGER.debug("%s: Home Assistant's looser match", heard)
+                _name_devices(result.response)
                 return result
 
         text = waiting.answered(home, heard) if waiting else heard
@@ -424,7 +442,15 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             conversation.AssistantContent(agent_id=user_input.agent_id, content=speech)
         )
         response = intent.IntentResponse(language=user_input.language)
-        response.async_set_speech(speech)
+        choices = {"choices": list(dict.fromkeys(home.choices))}
+        response.async_set_speech(
+            speech, extra_data=choices if asks and home.choices else None
+        )
+        # Not async_set_states: Home Assistant can answer that with only a beep.
+        response.async_set_results(
+            _targets((home.shown or home.unchanged).values()),
+            _targets(home.failed.values()),
+        )
         return conversation.ConversationResult(
             response=response,
             conversation_id=chat_log.conversation_id,
@@ -593,6 +619,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             rooms = spoken
         if len(rooms) > 1 and answer["do"] not in ("check", "off", "close"):
             if here not in rooms:
+                home.choices = rooms
                 raise UnsureError(f"Which one: {join(rooms, 'or')}?")
             rooms = [here]
         if len(rooms) > 1:
@@ -742,7 +769,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 elif room == NO_ROOM:
                     raise _unknown(place)
                 else:
-                    ask = f"Do you mean {join([*where[:3], room], 'or')}?"
+                    home.choices = [*where[:3], room]
+                    ask = f"Do you mean {join(home.choices, 'or')}?"
                     raise UnsureError(ask, place=place)
                 scope = "rooms" if where else "whole home"
                 action = {**action, "where": where, "scope": scope}
@@ -802,6 +830,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 )
                 action["device"] = name = answer["device"]
                 if name != NONE_OF_THESE and not home.hints_at(text, name):
+                    home.choices = ["Yes", "No"]
                     raise UnsureError(
                         f"Do you mean {name}?", offer=f"turn {answer['do']} the {name}"
                     )
