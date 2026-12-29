@@ -26,7 +26,7 @@ turn off all the lights except the landing	Turned off the lights outside the Ups
 fairy lights on please	Turned on the light	Fairy Lights off->100%
 send henry out to clean	Started Henry.	Henry docked->cleaning
 add teabags to the shopping list	Added teabags	Shopping list 0->1
-what can you do	I can control lights, shades, switches, thermostats, TVs and speakers, the vacuum and your lists, and answer questions about your home and the weather.	
+what can you do	I can control lights, shades, switches, thermostats, TVs and speakers, the vacuum and your lists, and answer questions about your home, the weather and your calendar.	
 who wrote hamlet	William Shakespeare wrote Hamlet. It’s one of his most famous tragedies.	
 set the lounge heating to 21.5	Set Downstairs Heating to 21.5°.	Downstairs Heating heat 19->heat 21.5
 turn on all the lights except the landing	Turned on the lights outside the Upstairs Landing.	Floor Lamp off->100%, Cooker Hood off->100%, Box Room Light off->100%, Fairy Lights off->100%
@@ -107,5 +107,5 @@ toms nodded off turn his big light off but leave the little lamp on for him	Turn
 its brass monkeys down here stick the heating up a bit	Set Downstairs Heating to 20°.	Downstairs Heating heat 19->heat 20.0
 we are nearly out of loo roll and teabags pop them on the shopping list for me	Added loo roll and teabags.	Shopping 3->5
 right time tom was up open his blind all the way please	Opened Blackout Blind.	Blackout Blind 0%->100%
-right im off up to bed telly off lounge light off and knock the music off in the kitchen ta	Turned off the lights in the Lounge. Turned off Telly. Nothing is playing in the Lounge. Paused Kitchen Speaker.	Lounge Ceiling Light 78%->off, Telly on 30%->off 0%, Kitchen Speaker playing 40%->paused 40%
+right im off up to bed telly off lounge light off and knock the music off in the kitchen ta	Turned off the lights in the Lounge. Turned off Telly. Turned off Kitchen Speaker.	Lounge Ceiling Light 78%->off, Telly on 30%->off 0%, Kitchen Speaker playing 40%->off 0%
 turn on the box room lights	Turned on Box Room Light.	Box Room Light off->100%

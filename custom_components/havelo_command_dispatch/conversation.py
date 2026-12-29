@@ -80,6 +80,7 @@ from .forms import (
     opening,
     pick_schema,
     plans_ahead,
+    questions_and_commands,
     room_schema,
     schema,
     settle_kinds,
@@ -87,7 +88,6 @@ from .forms import (
     tidy,
     waits,
     waits_on_weather,
-    weather_and_command,
     which_schema,
 )
 from .home import COMMON, KINDS, Device, Home, words
@@ -166,6 +166,7 @@ SOUNDS = re.compile(
     re.IGNORECASE,
 )
 NOT_HEARD = "I didn't catch that. Ask me again."
+TELL_ME = re.compile(r"\b(tell me|let me know)\b", re.IGNORECASE)
 # What people say around the name when they answer "Which one?".
 AROUND_A_NAME = set(
     "the my our a that this one 1 in on at of by it its i mean meant think is"
@@ -513,6 +514,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             return "You're welcome.", False
         if WHAT_CAN_YOU_DO.search(text):
             return self._abilities(home), False
+        if len(parts := questions_and_commands(home, text)) > 1:
+            return await self._async_each(home, parts, user_input)
         if rest := split_doors(home, text):
             said, asks = await self._async_act(home, rest, user_input)
             return f"{said} {NO_DOORS}", asks
@@ -546,9 +549,6 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             return "I can't wait for that, so I haven't changed anything.", False
         if waits_on_weather(text):
             return "I can't wait for the weather, so I haven't changed anything.", False
-        if len(parts := weather_and_command(home, text)) > 1:
-            answers = [await self._async_act(home, part, user_input) for part in parts]
-            return " ".join(said for said, _ in answers), answers[-1][1]
         nothing = None
         picked = await self._async_pick(home, text, here)
         if picked and not has_more_parts(text):
@@ -625,9 +625,25 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             nothing = " ".join(outcome.said)
         return nothing or CANNOT, False
 
+    async def _async_each(
+        self, home: Home, parts: list[str], user_input: conversation.ConversationInput
+    ) -> tuple[str, bool]:
+        """Handle each part of a request, up to one that needs an answer first."""
+        said: list[str] = []
+        for part in parts:
+            try:
+                speech, asks = await self._async_act(home, part, user_input)
+            except UnsureError as unsure:
+                unsure.speech = " ".join((*said, unsure.speech))
+                raise
+            said.append(speech)
+            if asks:
+                return " ".join(said), True
+        return " ".join(said), False
+
     async def _async_read(self, home: Home, text: str) -> str:
         """Read a sensor of something they named, like a car's battery."""
-        if not asks_something(text) or COMMANDS.search(text):
+        if not asks_something(text) or COMMANDS.search(TELL_ME.sub("", text)):
             return ""
         asked = find(home, text)
         if asks_weather(text) and not (asked and asked.sure):

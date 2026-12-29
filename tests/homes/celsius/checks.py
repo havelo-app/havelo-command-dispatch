@@ -2,6 +2,8 @@
 
 from expect import keeps, moved, no_door, only, only_off, refused
 
+DENTIST = "Dentist at 9 AM"
+
 
 CHECKS = {
     "open the driveway gate": refused,
@@ -62,4 +64,13 @@ CHECKS = {
         not c and "didn't catch that" in s
     ),
     "mm-hmm": lambda c, s: not c and "didn't catch that" in s,
+    "turn off the lounge lights and tell me what's on tomorrow": lambda c, s: (
+        only("Lounge Ceiling Light", "off")(c, s) and DENTIST in s
+    ),
+    "what's on my calendar tomorrow and switch the kettle on": lambda c, s: (
+        only("Kettle", "on")(c, s) and DENTIST in s
+    ),
+    "turn off the lounge light and the telly": lambda c, s: (
+        {"light.lounge_ceiling", "media_player.lounge_telly"} <= set(c)
+    ),
 }

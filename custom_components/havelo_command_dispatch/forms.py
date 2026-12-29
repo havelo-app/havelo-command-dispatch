@@ -1,6 +1,7 @@
 """The form the AI fills in, and how it is explained."""
 
 import re
+from itertools import pairwise
 from typing import Any
 
 from .home import COMMON, KINDS, Device, Home, words
@@ -357,11 +358,14 @@ AHEAD = re.compile(
     re.IGNORECASE,
 )
 
-WITH_COMMAND = re.compile(
-    r"^(.+?),? (?:and|then|also) (?:then |also |please )*"
-    r"((?:turn|switch|set|open|close|shut|dim|start|stop|pause|play|add)\b.+)$",
+STARTS_ASKING = re.compile(
+    r"^\W*(please )?(((am|will|should|shall|can|do|does|did|has|have) (i|we|it|there|they|he|she|the|my|our|any\w*)"
+    r"|is|are|was|were|what|which|who|whose|where|when|why|how|any)\b"
+    r"|(tell me|let me know|check|see) (if|whether|what|which|how|where|who|about|the)\b"
+    r"|(what|who|where|when|how)['’]?s\b)",
     re.IGNORECASE,
 )
+POINTS_BACK = re.compile(r"\b(it|them|they|that|those|these|this|one|ones)\b", re.I)
 # General knowledge, not today's weather.
 KNOWLEDGE = re.compile(r"^\W*(why|how do|how does|who|explain)\b", re.IGNORECASE)
 # "Can I wash the car tomorrow?" may depend on it.
@@ -652,6 +656,10 @@ def has_more_parts(text: str) -> bool:
     """Whether something else is asked next to one device."""
     if not is_several(text):
         return False
+    # "The den light and the telly" are two kinds for one verb.
+    kinds = [found for part in JOINED.split(text) if (found := kinds_in(part))]
+    if any(not one & other for one, other in pairwise(kinds)):
+        return True
     # "Telly off, music off" has no verb at all.
     return len(COMMANDS.findall(text)) > 1 or len(ON_OFF.findall(text)) > 1
 
@@ -678,12 +686,42 @@ def asks_ahead(home: Home, text: str) -> bool:
     return bool(home.has(WEATHER) and OUTSIDE.search(text) and AHEAD.search(text))
 
 
-def weather_and_command(home: Home, text: str) -> list[str]:
-    """Split "will it rain, and close the shades": a question may only look."""
-    match = WITH_COMMAND.search(text)
-    if match and asks_weather(match[1]) and home.has(WEATHER):
-        return [match[1], match[2]]
-    return [text]
+def _asks(part: str) -> bool:
+    return bool(STARTS_ASKING.search(part)) or is_question(part)
+
+
+def _commands(part: str) -> bool:
+    """Whether this part is something to do: "lights off" has no verb."""
+    return not _asks(part) and bool(
+        COMMANDS.search(part) or (kinds_in(part) and ON_OFF.search(part))
+    )
+
+
+def questions_and_commands(home: Home, text: str) -> list[str]:
+    """Split "lights off, and what's on tomorrow": each needs its own answer.
+
+    One form for both makes the AI forget the question, or change what they only
+    asked about.
+    """
+    runs: list[tuple[str, list[str]]] = []
+    for part in filter(None, (part.strip() for part in JOINED.split(text))):
+        kind = "do" if _commands(part) else "ask" if _asks(part) else ""
+        # "Friday" in "what's on tomorrow and Friday" goes with what came before.
+        if runs and kind in ("", runs[-1][0]):
+            runs[-1][1].append(part)
+        else:
+            runs.append((kind, [part]))
+    if {kind for kind, _ in runs} != {"ask", "do"}:
+        return [text]
+    told = [(kind, " and ".join(parts)) for kind, parts in runs]
+    # "Which lights are on, and turn them off" can only be read together.
+    if any(kind == "do" and POINTS_BACK.search(part) for kind, part in told):
+        return [text]
+    # And "is it warm in the den, and turn the fan on" is about one room.
+    first, second = told[0], told[1]
+    if first[0] == "ask" and home.rooms_in(first[1]) and not home.rooms_in(second[1]):
+        return [text]
+    return [part for _, part in told]
 
 
 def plans_ahead(home: Home, text: str) -> bool:
