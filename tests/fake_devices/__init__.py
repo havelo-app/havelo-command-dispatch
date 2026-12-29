@@ -86,7 +86,8 @@ async def async_setup(hass, config):
                     e["id"], area_id=A.async_get_or_create(e["area"]).id
                 )
             async_expose_entity(hass, "conversation", e["id"], not e.get("hide"))
-        # Sensors that share a name up to "Temperature" or "Humidity" are one device.
+        # Sensors that share a name up to "Temperature" or "Humidity" are one device,
+        # and so is everything with the same "device".
         from homeassistant.helpers import device_registry as dr
 
         entry = hass.config_entries.async_entries(call.data["domain"])
@@ -94,13 +95,14 @@ async def async_setup(hass, config):
             DR = dr.async_get(hass)
             for e in d:
                 m = re.match(r"(.*) (Temperature|Humidity)$", e["name"])
-                if m and e["domain"] == "sensor":
+                thing = e.get("device") or (m and e["domain"] == "sensor" and m[1])
+                if thing:
                     R.async_update_entity(
                         e["id"],
                         device_id=DR.async_get_or_create(
                             config_entry_id=entry[0].entry_id,
-                            identifiers={("fake", m[1] + str(e["area"]))},
-                            name=m[1],
+                            identifiers={("fake", thing + str(e["area"]))},
+                            name=thing,
                         ).id,
                     )
 

@@ -62,6 +62,7 @@ from .forms import (
     about_door,
     asks_ahead,
     asks_calendar,
+    asks_something,
     asks_weather,
     changes_calendar,
     fits_schema,
@@ -92,6 +93,21 @@ from .forms import (
 from .home import COMMON, KINDS, Device, Home, words
 from .ollama import NonsenseError, async_chat, async_unload
 from .others import about_music, busy_players, is_tv, join
+from .readings import (
+    ALARM,
+    ALARM_KINDS,
+    LOW,
+    MOST_AT_ONCE,
+    OTHER_KINDS,
+    alarms,
+    are_sides,
+    find,
+    low_batteries,
+    of_kind,
+    other_kind,
+    say,
+    say_each,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -512,6 +528,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 self.hass, home, [action], text, user_input.context, here
             )
             return " ".join(outcome.said), False
+        if found := await self._async_read(home, text):
+            return found, False
         if CHANGES_NOTHING.search(text) and len(COMMANDS.findall(text)) < 2:
             return "Okay, I'm leaving that as it is.", False
         if waits(text) and not asks_weather(text):
@@ -596,6 +614,68 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 return " ".join(outcome.said + rest), outcome.asks
             nothing = " ".join(outcome.said)
         return nothing or CANNOT, False
+
+    async def _async_read(self, home: Home, text: str) -> str:
+        """Read a sensor of something they named, like a car's battery."""
+        if not asks_something(text) or COMMANDS.search(text):
+            return ""
+        asked = find(home, text)
+        if asks_weather(text) and not (asked and asked.sure):
+            # "Will it rain" isn't about the rain gauge.
+            return ""
+        if (alarm := ALARM.search(text)) and not (asked and asked.sure):
+            kind = ALARM_KINDS.get(alarm[1].lower(), "moisture")
+            said, states = alarms(self.hass, home, kind)
+            home.show(states)
+            return said
+        if not asked:
+            states = of_kind(self.hass, home, text)
+            if states and other_kind(text) == "battery" and LOW.search(text):
+                if not (states := low_batteries(self.hass, home)):
+                    return "No batteries are low."
+                home.show(states)
+                said = [say(self.hass, state) for state in states[:MOST_AT_ONCE]]
+                if (more := len(states) - MOST_AT_ONCE) > 0:
+                    said.append(f"{more} more {'is' if more == 1 else 'are'} low.")
+                return " ".join(said)
+            home.show(states)
+            return " ".join(say(self.hass, state) for state in states)
+        readings = asked.readings
+        if not asked.exact and any(
+            device.domain not in ("sensor", "binary_sensor")
+            for device in close_devices(home, text)
+        ):
+            # "Is the washer on" is about the washer's plug.
+            return ""
+        several = is_several(text)
+        if not several and (kind := other_kind(text)):
+            # A car's battery is its charge, not the voltage of its other battery.
+            own = tuple(r for r in readings if r.kind == OTHER_KINDS[kind])
+            readings = own if len(own) == 1 else readings
+        some = (
+            len(readings) <= MOST_AT_ONCE
+            and asked.exact
+            and (several or are_sides(readings))
+        )
+        if (len(readings) > 1 and not some) or not asked.exact:
+            sensors = [
+                Device(r.entity_id, "sensor", r.name, r.aliases, None) for r in readings
+            ]
+            answer = await self._async_ask(
+                home,
+                f'{PICK}: "{text}" with {listed(sensors)}',
+                pick_schema(sensors, text),
+            )
+            if chosen := [r for r in readings if r.name == answer["device"]]:
+                readings = chosen[:1]
+            elif not asked.exact or len(readings) > MOST_AT_ONCE:
+                # One shared word may be a coincidence, so it can be about anything.
+                if home.rooms_in(text) or len(readings) == 1:
+                    return ""
+                return asked.missing
+        states = [s for r in readings if (s := self.hass.states.get(r.entity_id))]
+        home.show(states)
+        return say_each(self.hass, states, asked.thing)
 
     async def _async_pick(
         self, home: Home, text: str, here: str | None
@@ -910,6 +990,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         if asks_weather(text) or asks_calendar(text) or changes_calendar(text):
             return False
         if is_question(text):
+            if find(home, text):
+                return False
             if CLOCK.search(text) or home.named(text):
                 return True
             # It can answer about a speaker that shares a room's name, or count a

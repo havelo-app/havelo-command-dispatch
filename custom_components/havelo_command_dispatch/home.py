@@ -55,6 +55,19 @@ class Device:
     area: str | None
 
 
+@dataclass(frozen=True)
+class Reading:
+    """A sensor of any kind, and what it belongs to."""
+
+    entity_id: str
+    name: str
+    aliases: tuple[str, ...]
+    # The device's name: "Bolt" for "Bolt Battery level".
+    thing: str
+    kind: str | None
+    unit: str | None
+
+
 def words(text: str) -> list[str]:
     """Split into lowercase words without plural endings."""
     return [
@@ -96,12 +109,14 @@ class Home:
         others: list[Device],
         aliases: dict[str, list[str]],
         doors: list[Device],
+        readings: list[Reading],
         calendars: list[Device],
         celsius: bool = False,
     ) -> None:
         """Keep the devices and the rooms they are in."""
         self.celsius = celsius
         self._doors = doors
+        self.readings = readings
         self.calendars = calendars
         self.devices = devices
         self.others = others
@@ -121,29 +136,42 @@ class Home:
         entities, areas = er.async_get(hass), ar.async_get(hass)
         device_registry = dr.async_get(hass)
         groups = get_group_entities(hass)
-        devices, others, doors, calendars = [], [], [], []
-        domains = (*KINDS, *OTHER_KINDS, "lock", "sensor", "binary_sensor", "calendar")
+        devices, others, doors, readings, calendars = [], [], [], [], []
+        sensors = ("sensor", "binary_sensor")
+        domains = (*KINDS, *OTHER_KINDS, *sensors, "lock", "calendar")
         for state in hass.states.async_all(domains):
             kind = state.attributes.get("device_class")
             if not async_should_expose(hass, "conversation", state.entity_id):
                 continue
             if state.entity_id in groups or ATTR_ENTITY_ID in state.attributes:
                 continue
-            if state.domain in ("sensor", "binary_sensor") and kind not in READINGS:
-                continue
+            entry = entities.async_get(state.entity_id)
+            owner = device_registry.async_get(entry.device_id or "") if entry else None
+            aliases = entry.aliases if entry else ()
+            aliases = tuple(a for a in aliases if isinstance(a, str))
+            if state.domain in sensors:
+                thing = (owner.name_by_user or owner.name) if owner else None
+                readings.append(
+                    Reading(
+                        state.entity_id,
+                        state.name,
+                        aliases,
+                        thing or state.name,
+                        kind,
+                        state.attributes.get("unit_of_measurement"),
+                    )
+                )
+                if kind not in READINGS:
+                    continue
             # A door can be asked about, but not moved.
             simple = state.domain in KINDS and not (
                 state.domain == "cover" and kind in DOORS
             )
-            area_id, aliases = None, ()
-            if entry := entities.async_get(state.entity_id):
+            area_id = None
+            if entry:
                 if entry.entity_category or _is_segment(entry, entities):
                     continue
-                area_id = entry.area_id
-                if not area_id and entry.device_id:
-                    device = device_registry.async_get(entry.device_id)
-                    area_id = device.area_id if device else None
-                aliases = tuple(a for a in entry.aliases if isinstance(a, str))
+                area_id = entry.area_id or (owner.area_id if owner else None)
             area = areas.async_get_area(area_id) if area_id else None
             device = Device(
                 state.entity_id,
@@ -160,13 +188,14 @@ class Home:
             if state.domain != "lock":
                 (devices if simple else others).append(device)
         # A steady order lets the AI server reuse what it already read.
-        for found in (devices, others, calendars):
+        for found in (devices, others, readings, calendars):
             found.sort(key=lambda device: (device.name, device.entity_id))
         return cls(
             devices,
             others,
             {area.name: sorted(area.aliases) for area in areas.async_list_areas()},
             doors,
+            readings,
             calendars,
             hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS,
         )

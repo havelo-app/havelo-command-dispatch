@@ -27,8 +27,9 @@ from .calendars import (
     read,
     stretch,
 )
-from .forms import DOWN, LEFT_ALONE, UP, kinds_in
+from .forms import DOWN, LEFT_ALONE, READING, UP, kinds_in
 from .home import Device, Home, words
+from .readings import find, other_kind, say
 from .weather import FORECASTS, Forecast, elsewhere
 
 _LOGGER = logging.getLogger(__name__)
@@ -815,15 +816,8 @@ class Others:
         ready = [state for state in states if state.state not in DEAD]
         if not ready:
             return Reply(f"{self.action['device']} isn't responding.")
-        state, kind = ready[0], ready[0].attributes.get("device_class")
-        self.home.show([state])
-        if state.domain == "sensor":
-            unit = state.attributes.get("unit_of_measurement", "")
-            return Reply(f"{state.name} is {state.state}{unit}.")
-        on = state.state in ("on", "open", "opening")
-        if kind in MEASURES["motion"]:
-            return Reply(f"{state.name} is {'' if on else 'not '}seeing motion.")
-        return Reply(f"{state.name} is {'open' if on else 'closed'}.")
+        self.home.show(ready[:1])
+        return Reply(say(self.hass, ready[0]))
 
     async def _sensor(self) -> Reply:
         if "device" in self.action:
@@ -856,6 +850,12 @@ class Others:
                     self.home.show(reading[1])
             if readings:
                 return Reply(f"It's {join(readings)}.")
+        # "The battery of my bike" is not the humidity, however much the AI wants it.
+        if not (rooms_asked or set(words(measure)) & set(words(self.text))):
+            if asked := find(self.home, self.text):
+                return Reply(asked.missing)
+            if kind := other_kind(self.text):
+                return Reply(f"I can't find a {kind} sensor for that.")
         classes = MEASURES[measure]
         _, meant, named = self._find("sensor", "binary_sensor", "cover")
         everything = [
@@ -883,6 +883,8 @@ class Others:
                 self.home.show(rooms[:3])
                 return Reply(" ".join(self._describe_thermostat(s) for s in rooms[:3]))
         if not found:
+            if not (self.where or READING.search(self.text)):
+                return Reply("I can't find a sensor for that.")
             kind = {"doors and windows": "door or window"}.get(measure, measure)
             return Reply(f"I didn't find any {kind} sensors{self._place}.")
         if measure in ("motion", "doors and windows"):

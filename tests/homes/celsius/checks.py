@@ -1,4 +1,4 @@
-"""Doors, small moves, dimming, exceptions, °C and calendars in this home."""
+"""Doors, small moves, dimming, exceptions, °C, a car and calendars in this home."""
 
 from expect import keeps, moved, no_door, only, only_off, refused
 
@@ -39,6 +39,16 @@ CHECKS = {
     ),
     "will it rain tomorrow": lambda c, s: not c and "80%" in s and "tomorrow" in s,
     "will it snow at the weekend": lambda c, s: not c and "snow" in s.lower(),
+    "how much charge has the leaf got left": lambda c, s: not c and "64%" in s,
+    "how far can the leaf still go": lambda c, s: not c and "171" in s,
+    "is the leaf plugged in": lambda c, s: not c and "is plugged in" in s,
+    "is it cold in the leaf": lambda c, s: not c and "9°" in s,
+    "how much power is the dishwasher using": lambda c, s: not c and "812.4 W" in s,
+    "what's the download speed": lambda c, s: not c and "843.1 Mbit/s" in s,
+    "are there any leaks": lambda c, s: s == "No, both sensors are clear.",
+    "will it rain today": lambda c, s: "8.2" not in s and "rain" in s,
+    "which batteries are low": lambda c, s: "18%" in s and "64%" not in s,
+    "what is the battery life of my bicycle": lambda c, s: not c and "%" not in s,
     "do i have any events tomorrow": lambda c, s: "Dentist at 9 AM, Lunch" in s,
     "what are we up to tomorrow evening": lambda c, s: "Football practice" in s,
     "am i busy tomorrow": lambda c, s: "Three events tomorrow" in s,

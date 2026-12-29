@@ -320,6 +320,131 @@
   "seg": false
  },
  {
+  "id": "sensor.leaf_battery",
+  "domain": "sensor",
+  "name": "Leaf Battery",
+  "area": null,
+  "state": "64",
+  "x": true,
+  "attrs": {
+   "device_class": "battery",
+   "unit_of_measurement": "%"
+  },
+  "seg": false,
+  "device": "Leaf"
+ },
+ {
+  "id": "sensor.leaf_range",
+  "domain": "sensor",
+  "name": "Leaf Range",
+  "area": null,
+  "state": "171.38",
+  "x": true,
+  "attrs": {
+   "device_class": "distance",
+   "unit_of_measurement": "km"
+  },
+  "seg": false,
+  "device": "Leaf"
+ },
+ {
+  "id": "sensor.leaf_odometer",
+  "domain": "sensor",
+  "name": "Leaf Odometer",
+  "area": null,
+  "state": "28411",
+  "x": true,
+  "attrs": {
+   "device_class": "distance",
+   "unit_of_measurement": "km"
+  },
+  "seg": false,
+  "device": "Leaf"
+ },
+ {
+  "id": "sensor.leaf_12v",
+  "domain": "sensor",
+  "name": "Leaf 12V battery voltage",
+  "area": null,
+  "state": "12.4",
+  "x": true,
+  "attrs": {
+   "device_class": "voltage",
+   "unit_of_measurement": "V"
+  },
+  "seg": false,
+  "device": "Leaf"
+ },
+ {
+  "id": "sensor.leaf_tyre_fl",
+  "domain": "sensor",
+  "name": "Leaf Tyre pressure front left",
+  "area": null,
+  "state": "2.4",
+  "x": true,
+  "attrs": {
+   "device_class": "pressure",
+   "unit_of_measurement": "bar"
+  },
+  "seg": false,
+  "device": "Leaf"
+ },
+ {
+  "id": "sensor.leaf_tyre_fr",
+  "domain": "sensor",
+  "name": "Leaf Tyre pressure front right",
+  "area": null,
+  "state": "2.5",
+  "x": true,
+  "attrs": {
+   "device_class": "pressure",
+   "unit_of_measurement": "bar"
+  },
+  "seg": false,
+  "device": "Leaf"
+ },
+ {
+  "id": "binary_sensor.leaf_plug",
+  "domain": "binary_sensor",
+  "name": "Leaf Charging cable",
+  "area": null,
+  "state": "on",
+  "x": true,
+  "attrs": {
+   "device_class": "plug"
+  },
+  "seg": false,
+  "device": "Leaf"
+ },
+ {
+  "id": "sensor.leaf_cabin",
+  "domain": "sensor",
+  "name": "Leaf Cabin temperature",
+  "area": null,
+  "state": "9",
+  "x": true,
+  "attrs": {
+   "device_class": "temperature",
+   "unit_of_measurement": "°C"
+  },
+  "seg": false,
+  "device": "Leaf"
+ },
+ {
+  "id": "sensor.phone_battery",
+  "domain": "sensor",
+  "name": "Tom's Phone Battery",
+  "area": null,
+  "state": "18",
+  "x": true,
+  "attrs": {
+   "device_class": "battery",
+   "unit_of_measurement": "%"
+  },
+  "seg": false,
+  "device": "Tom's Phone"
+ },
+ {
   "id": "calendar.family",
   "domain": "calendar",
   "name": "Family",
@@ -337,6 +462,71 @@
   "state": "off",
   "x": true,
   "attrs": {},
+  "seg": false
+ },
+ {
+  "id": "binary_sensor.sink_leak",
+  "domain": "binary_sensor",
+  "name": "Under Sink Leak",
+  "area": null,
+  "state": "off",
+  "x": true,
+  "attrs": {
+   "device_class": "moisture"
+  },
+  "seg": false
+ },
+ {
+  "id": "binary_sensor.utility_leak",
+  "domain": "binary_sensor",
+  "name": "Utility Leak",
+  "area": null,
+  "state": "off",
+  "x": true,
+  "attrs": {
+   "device_class": "moisture"
+  },
+  "seg": false
+ },
+ {
+  "id": "sensor.dishwasher_power",
+  "domain": "sensor",
+  "name": "Dishwasher Power",
+  "area": null,
+  "state": "812.4",
+  "x": true,
+  "attrs": {
+   "device_class": "power",
+   "unit_of_measurement": "W"
+  },
+  "seg": false,
+  "device": "Dishwasher"
+ },
+ {
+  "id": "sensor.router_download",
+  "domain": "sensor",
+  "name": "Router Download speed",
+  "area": null,
+  "state": "843.1",
+  "x": true,
+  "attrs": {
+   "device_class": "data_rate",
+   "unit_of_measurement": "Mbit/s"
+  },
+  "seg": false,
+  "device": "Router"
+ },
+ {
+  "id": "sensor.rain_gauge",
+  "domain": "sensor",
+  "name": "Rain Gauge Today",
+  "area": null,
+  "state": "8.2",
+  "x": true,
+  "attrs": {
+   "device_class": "precipitation",
+   "unit_of_measurement": "mm"
+  },
   "seg": false
  }
 ]

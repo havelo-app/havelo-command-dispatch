@@ -16,7 +16,7 @@
 
 Lights, shades, fans, switches, thermostats, humidifiers, TVs, speakers, vacuums, scenes and lists.
 
-It also answers questions about them, your sensors, your calendars and the weather. It can tell you if a door is open, but never moves doors, gates or locks. It reads calendars, but doesn't add or change events.
+It also answers questions about them, any sensor you expose, your calendars and the weather. It can tell you if a door is open, but never moves doors, gates or locks. It reads calendars, but doesn't add or change events.
 
 ## Install
 
@@ -54,6 +54,7 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **I'm heading to bed, turn off the living room lights and close the shades** | Does both |
 | **We're out of eggs and coffee, put them on the shopping list** | Adds eggs and coffee |
 | **Did I leave the back door open** | Says whether it's open |
+| **How much charge does the car have** | Reads the car's battery sensor |
 | **Am I free tomorrow afternoon** | Lists what's on your calendars then |
 | **Set the thermostat to 72** | Asks which one, if there are several |
 
@@ -84,7 +85,7 @@ These are in Home Assistant.
 | Aliases | Other names for a device or room |
 | Area temperature sensor | The one it reads when a room has several, chosen in **Settings → Areas** |
 
-Home Assistant doesn't expose calendars and weather services by default. Expose the ones you want to ask about.
+Home Assistant doesn't expose calendars, weather services and many sensors by default. Expose the ones you want to ask about.
 
 Other assistants can still move a door that's exposed. To prevent that, don't expose it.
 
