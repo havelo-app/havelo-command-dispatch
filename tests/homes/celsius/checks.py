@@ -38,4 +38,5 @@ CHECKS = {
         "Landing", "off"
     ),
     "will it rain tomorrow": lambda c, s: not c and "80%" in s and "tomorrow" in s,
+    "will it snow at the weekend": lambda c, s: not c and "snow" in s.lower(),
 }
