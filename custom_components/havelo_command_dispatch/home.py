@@ -125,6 +125,8 @@ class Home:
         self._aliases = {room: aliases.get(room, []) for room in self.rooms}
         # What the answer is about, for apps that show devices next to the words.
         self.shown: dict[str, State] = {}
+        # What the answer leaves out too, like the closed doors.
+        self.among: dict[str, State] = {}
         self.failed: dict[str, State] = {}
         self.unchanged: dict[str, State] = {}
         self.choices: list[str] = []
@@ -200,9 +202,10 @@ class Home:
             hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS,
         )
 
-    def show(self, states: Iterable[State]) -> None:
-        """Keep the devices that the answer is about."""
+    def show(self, states: Iterable[State], among: Iterable[State] = ()) -> None:
+        """Keep the devices that the answer is about, and those it was chosen from."""
         self.shown |= {state.entity_id: state for state in states}
+        self.among |= {state.entity_id: state for state in among}
 
     def has(self, domain: str) -> bool:
         """Whether this kind of device is in the home."""
@@ -257,6 +260,11 @@ class Home:
         if shared:
             lines.append(f"Whole home: {'; '.join(shared)}")
         return "\n".join(lines)
+
+    @property
+    def locks(self) -> list[Device]:
+        """Every lock. They can be asked about, but not moved."""
+        return [door for door in self._doors if door.domain == "lock"]
 
     def names_door(self, text: str) -> bool:
         """Whether the person named a door, gate or lock."""

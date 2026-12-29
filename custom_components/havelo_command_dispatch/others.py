@@ -890,7 +890,7 @@ class Others:
         if measure in ("motion", "doors and windows"):
             on = [state for state in found if state.state in ("on", "open", "opening")]
             word = "open" if measure != "motion" else "seeing motion"
-            self.home.show(on or found[:8])
+            self.home.show(on or found[:8], among=found)
             if len(found) == 1:
                 rest = "closed" if measure != "motion" else "not seeing motion"
                 return Reply(f"{found[0].name} is {word if on else rest}.")

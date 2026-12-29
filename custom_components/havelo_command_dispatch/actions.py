@@ -922,7 +922,7 @@ def _answer(home: Home, states: list[State], kind: str, place: str, text: str) -
     """Answer a question about one kind of device."""
     on = [state for state in states if _is_on(state)]
     # A room's worth of devices is worth showing, even when nothing is on.
-    home.show(on or (states if len(states) < 9 else []))
+    home.show(on or (states if len(states) < 9 else []), among=states)
     word = "open" if states[0].domain == "cover" else "on"
     if len(states) == 1:
         state = states[0]

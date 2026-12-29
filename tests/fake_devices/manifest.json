@@ -1,1 +1,1 @@
-{"domain":"mqtt","name":"Fake home","version":"0.0.1","documentation":"https://example.com","codeowners":[],"requirements":[],"iot_class":"calculated"}
+{"domain":"mqtt","name":"Fake home","version":"0.0.1","documentation":"https://example.com","codeowners":[],"after_dependencies":["recorder"],"requirements":[],"iot_class":"calculated"}

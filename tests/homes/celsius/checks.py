@@ -13,6 +13,10 @@ def missing(changes, speech):
     return not changes and speech == NOT_FOUND
 
 
+ONLY_NOW = "^I can only tell how things are now"
+DAY = r"(yesterday|\w+day) at \w"
+
+
 def says(pattern):
     return lambda c, s: not c and re.search(pattern, s)
 
@@ -23,7 +27,6 @@ CHECKS = {
     "set the driveway gate to 50 percent": refused,
     "crack the driveway gate open a little": refused,
     "open the driveway gate and turn on the lights in the kitchen": no_door,
-    "is the gate open": says(r"^Driveway Gate is closed\.$"),
     "is the driveway gate open": lambda c, s: not c and "closed" in s,
     "open the blackout blind a crack": moved("cover.", 1, 10),
     "close the lounge curtains a little bit": moved("cover.", -25, -1),
@@ -82,13 +85,30 @@ CHECKS = {
     "is the pool pump on": missing,
     "is the sprinkler running": missing,
     "is the hallway camera recording": missing,
-    "did the kitchen smoke detector last go off": lambda c, s: (
-        "only tell how things are now" in s and "Smoke is clear" in s
+    "did the kitchen smoke detector last go off": says(
+        rf"^Kitchen Smoke Detector last went off {DAY}"
     ),
     "is the smoke detector ok": lambda c, s: "Smoke is clear" in s,
     "what's the battery of the kitchen smoke detector": lambda c, s: "88%" in s,
-    "when was the last time the kettle was on": lambda c, s: (
-        "only tell how things are now" in s and "Kettle is off" in s
+    "when was the last time the kettle was on": says(rf"^Kettle last turned on {DAY}"),
+    "when did the carbon monoxide detector last go off": says(
+        r"Carbon monoxide hasn't gone off in the last 10 days"
+    ),
+    "when was the smoke detector last tested": says(ONLY_NOW),
+    "when did the back door last open": says(rf"^Back Door has been open since {DAY}"),
+    "when was the back door last closed": says(rf"^Back Door last closed {DAY}"),
+    "did the back door close": says(r"^Back Door is open\.$"),
+    "is the gate open": says(r"^Driveway Gate is closed\.$"),
+    "when was the gate last open": says(rf"^Driveway Gate last opened {DAY}"),
+    "did the gate close": says(rf"^Driveway Gate has been closed since {DAY}"),
+    # Its connection was lost 70 times since.
+    "when were the fairy lights last on": says(rf"^Fairy Lights last turned on {DAY}"),
+    "when was the front door last unlocked": says(
+        r"^Front Door Lock was last unlocked (today|yesterday) at"
+    ),
+    "when was the back door last unlocked": says(ONLY_NOW),
+    "turn off the lounge lights and tell me when the kettle was last on": lambda c, s: (
+        "light.lounge_ceiling" in c and re.search(rf"Kettle last turned on {DAY}", s)
     ),
     ("turn on the lights in the loft", "yeah"): lambda c, s: (
         not c and "didn't catch that" in s

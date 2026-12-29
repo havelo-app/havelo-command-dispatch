@@ -55,6 +55,7 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **We're out of eggs and coffee, put them on the shopping list** | Adds eggs and coffee |
 | **Did I leave the back door open** | Says whether it's open |
 | **How much charge does the car have** | Reads the car's battery sensor |
+| **When did the smoke detector last go off** | Says when, from Home Assistant's history |
 | **Am I free tomorrow afternoon** | Lists what's on your calendars then |
 | **Set the thermostat to 72** | Asks which one, if there are several |
 
@@ -86,6 +87,8 @@ These are in Home Assistant.
 | Area temperature sensor | The one it reads when a room has several, chosen in **Settings → Areas** |
 
 Home Assistant doesn't expose calendars, weather services and many sensors by default. Expose the ones you want to ask about.
+
+Questions about the past go back as far as Home Assistant's history, which is 10 days unless you change it.
 
 Other assistants can still move a door that's exposed. To prevent that, don't expose it.
 

@@ -1,0 +1,400 @@
+"""When something last happened, from the history Home Assistant keeps."""
+
+import logging
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from itertools import pairwise
+
+from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+
+from .calendars import say_moment
+from .forms import WHEN_IT_WAS
+from .home import Home, words
+from .weather import WEEKDAYS
+
+_LOGGER = logging.getLogger(__name__)
+
+# These ask for a time, so without one the answer has to say why.
+ASKS_WHEN = re.compile(
+    r"\bwhen (did|was|were|has|have)\b|\b(what|is|was) the last time\b|\bhow long ago\b"
+    r"|^\W*did\b.*\blast\b"
+    r"|\blast (go|goes|went|open\w*|closed?|turn\w*|run|ran|used|unlock\w*|lock\w*"
+    r"|on(?! (the|my|our)\b))\b",
+    re.IGNORECASE,
+)
+# "Did the gate open" can be about now or about last night.
+MAY_LOOK_BACK = re.compile(
+    # "Did I leave the lights on" is about now.
+    r"^\W*did (?!.*\b(leave|left)\b)"
+    r"(the|my|our|his|her|their|any|anyone|anybody|someone|somebody) "
+    r"|^\W*has (the|my|our|his|her|their|any) .*\b(gone off|been (open(ed)?|used|triggered"
+    r"|unlocked|(turned |switched )?on))\b",
+    re.IGNORECASE,
+)
+HOW_LONG = re.compile(r"\bhow long (has|have)\b|\bsince when\b", re.IGNORECASE)
+# Anything else, like "last tested", isn't something that a state can tell.
+ENDS = re.compile(
+    r"\b(clos(e|es|ed|ing)|shut|lock(s|ed)?|unplug\w*|disconnect\w*|stop\w*|finish\w*|end(s|ed)?|done"
+    r"|clear\w*)\b",
+    re.IGNORECASE,
+)
+STARTS = re.compile(
+    r"\b(open\w*|unlock\w*|on(?! (the|my|our|\w+day)\b)|start\w*|run\w*|ran|used?"
+    r"|plug\w*|connect\w*|trigger\w*|came|come|enter\w*|walk\w*|detect(s|ed)?|leak\w*"
+    r"|motion|mov\w+|charg\w*|play\w*|(go|goes|going|went|gone) off)\b",
+    re.IGNORECASE,
+)
+CLEANS = re.compile(r"\bclean\w*\b", re.IGNORECASE)
+OFF = re.compile(r"\boff\b", re.IGNORECASE)
+LOCK = re.compile(r"\b(un)?lock(s|ed|ing)?\b", re.IGNORECASE)
+UNLOCK = re.compile(r"\b(unlock|open)\w*\b", re.IGNORECASE)
+WHICH_DOOR = re.compile(
+    r"\b(?!(?:the|a|any|my|our)\b)\w+ (door|gate|lock)\b", re.IGNORECASE
+)
+
+STARTED = {"on", "open", "opening", "unlocked", "cleaning"}
+ENDED = {"off", "closed", "closing", "locked", "docked", "returning", "standby"}
+PLAYING = {"playing", "paused", "idle", "buffering"}
+MOST_TO_LOOK_UP = 100
+# Enough to find the last change, but not every move that a hallway saw in days.
+RECENT = 100
+# After a restart every device is stored again, some once their service answers.
+STARTING_UP = timedelta(minutes=10)
+
+ONLY_NOW = "I can only tell how things are now."
+TOO_MANY = "That's too many to look up. Ask me about one room."
+TOO_LONG_AGO = "Home Assistant's history doesn't go back that far."
+NOT_KEPT = "Home Assistant doesn't keep a history of that."
+NOT_READ = "I couldn't read Home Assistant's history."
+
+
+@dataclass(frozen=True)
+class Verb:
+    """How to say that something changed: "last opened", "hasn't opened", "is open"."""
+
+    last: str
+    never: str
+    still: str
+
+
+ON = Verb("last turned on", "hasn't turned on", "has been on")
+SWITCHED = (ON, Verb("last turned off", "hasn't turned off", "has been off"))
+OPENED = (
+    Verb("last opened", "hasn't opened", "has been open"),
+    Verb("last closed", "hasn't closed", "has been closed"),
+)
+WENT_OFF = (
+    Verb("last went off", "hasn't gone off", "has been going off"),
+    Verb("last stopped", "hasn't stopped", "has been clear"),
+)
+SAW_MOTION = (
+    Verb("last saw motion", "hasn't seen motion", "has been seeing motion"),
+    Verb("last stopped seeing motion", "hasn't stopped", "hasn't seen motion"),
+)
+UNLOCKED = (
+    Verb("was last unlocked", "hasn't been unlocked", "has been unlocked"),
+    Verb("was last locked", "hasn't been locked", "has been locked"),
+)
+RAN = (
+    Verb("last started running", "hasn't been running", "has been running"),
+    Verb("last stopped running", "hasn't stopped running", "hasn't been running"),
+)
+WAS_ON = (
+    Verb("was last on", "hasn't been on", "has been on"),
+    Verb("was last off", "hasn't been off", "has been off"),
+)
+# Binary sensors by device class, everything else by domain.
+VERBS = {
+    **dict.fromkeys(("smoke", "gas", "carbon_monoxide", "safety"), WENT_OFF),
+    **dict.fromkeys(("motion", "occupancy", "presence", "moving"), SAW_MOTION),
+    **dict.fromkeys(("door", "garage_door", "window", "opening", "cover"), OPENED),
+    **dict.fromkeys(("light", "switch", "fan", "humidifier", "media_player"), SWITCHED),
+    "lock": UNLOCKED,
+    "running": RAN,
+    "moisture": (
+        Verb("last found water", "hasn't found water", "has been finding water"),
+        Verb("last went dry", "hasn't gone dry", "has been dry"),
+    ),
+    "plug": (
+        Verb("was last plugged in", "hasn't been plugged in", "has been plugged in"),
+        Verb("was last unplugged", "hasn't been unplugged", "has been unplugged"),
+    ),
+    "battery_charging": (
+        Verb("last started charging", "hasn't been charging", "has been charging"),
+        Verb("last stopped charging", "hasn't stopped", "hasn't been charging"),
+    ),
+    "connectivity": (
+        Verb("last connected", "hasn't connected", "has been connected"),
+        Verb("last disconnected", "hasn't disconnected", "has been disconnected"),
+    ),
+    "vacuum": (
+        Verb("last started cleaning", "hasn't cleaned", "has been cleaning"),
+        Verb("last stopped cleaning", "hasn't stopped", "hasn't been cleaning"),
+    ),
+}
+
+
+@dataclass(frozen=True)
+class Change:
+    """The last time something went the way they asked about."""
+
+    # Empty if there is no record of it.
+    when: datetime | None
+    # It was that way already when the records start, so it did happen before.
+    before: bool
+    known_since: datetime
+
+
+def asks_past(text: str) -> bool:
+    """Whether they ask, or may ask, when something was and not how it is."""
+    return _needs_time(text) or bool(MAY_LOOK_BACK.search(text))
+
+
+def _needs_time(text: str) -> bool:
+    return any(p.search(text) for p in (ASKS_WHEN, HOW_LONG, WHEN_IT_WAS))
+
+
+def _is_on(state: State) -> bool | None:
+    """Return which way it is, or None if it can't be known."""
+    # What the recorder returns has no domain.
+    if state.entity_id.startswith("media_player.") and state.state in PLAYING:
+        return True
+    if state.state in STARTED:
+        return True
+    return False if state.state in ENDED else None
+
+
+def _verbs(state: State) -> tuple[Verb, Verb] | None:
+    """Return the words for a device with two states, both ways."""
+    if state.domain != "binary_sensor":
+        return VERBS.get(state.domain)
+    return VERBS.get(state.attributes.get("device_class") or "", WAS_ON)
+
+
+def wants_on(state: State, text: str) -> bool | None:
+    """Whether they ask when it started or ended, or None if it is something else."""
+    is_lock = "lock" in (state.domain, state.attributes.get("device_class"))
+    if LOCK.search(text) and not is_lock:
+        # A door that was opened may have been unlocked for hours.
+        return None
+    if HOW_LONG.search(text):
+        return _is_on(state)
+    if is_lock:
+        return bool(UNLOCK.search(text))
+    # A name can have such a word too, like the "End Table Lamp" and "Car Charging".
+    own = set(words(state.name))
+    rest = " ".join(word for word in text.split() if not set(words(word)) <= own)
+    for said in (rest, text):
+        # A light that went off is dark, but a detector that went off is loud.
+        if state.domain != "binary_sensor" and OFF.search(said):
+            return False
+        if ENDS.search(said):
+            return False
+        if STARTS.search(said) or (state.domain == "vacuum" and CLEANS.search(said)):
+            return True
+    # "When was someone last in the hall": motion is all that it can tell.
+    return True if _verbs(state) == SAW_MOTION else None
+
+
+def find_change(
+    states: list[State], on: bool, start: datetime, restarts: list[datetime]
+) -> Change:
+    """Find when it last went that way. Coming back from a restart isn't a change."""
+    when = None
+    known = [state for state in states if _is_on(state) is not None]
+    for earlier, later in pairwise(known):
+        if _is_on(later) == on != _is_on(earlier):
+            when = later.last_changed
+    if when or not known or _is_on(known[0]) != on:
+        return Change(when, False, start)
+    # A detector that was quiet for long has no older record: they are deleted. So the
+    # first one there is may be the alarm itself.
+    first = known[0].last_changed
+    came_back = known[0] is not states[0] or any(
+        restart <= first <= restart + STARTING_UP for restart in restarts
+    )
+    if came_back or first <= start:
+        return Change(None, True, max(first, start))
+    return Change(first, False, start)
+
+
+def _look_up(
+    hass: HomeAssistant, state: State, on: bool, added: datetime | None
+) -> Change:
+    """Read the history of one device. Must run in the recorder's own threads."""
+    from homeassistant.components.recorder import (  # noqa: PLC0415
+        get_instance,
+        history,
+    )
+    from homeassistant.components.recorder.db_schema import (  # noqa: PLC0415
+        RecorderRuns,
+    )
+    from homeassistant.components.recorder.util import session_scope  # noqa: PLC0415
+
+    recorder = get_instance(hass)
+    # Nothing is stored while nothing changes, so no records are no reason for doubt.
+    # But before the oldest one, or before it was added, anything may have happened.
+    start = dt_util.utcnow() - timedelta(days=recorder.keep_days)
+    limits, restarts = [start], []
+    if oldest := recorder.states_manager.oldest_ts:
+        limits.append(dt_util.utc_from_timestamp(oldest))
+    if added:
+        limits.append(added)
+        restarts.append(added)
+    with session_scope(hass=hass, read_only=True) as session:
+        restarts += [
+            run.replace(tzinfo=run.tzinfo or dt_util.UTC)
+            for (run,) in session.query(RecorderRuns.start)
+        ]
+    for limit in (RECENT, None):
+        found = history.state_changes_during_period(
+            hass,
+            start,
+            entity_id=state.entity_id,
+            no_attributes=True,
+            descending=limit is not None,
+            limit=limit,
+            include_start_time_state=limit is None,
+        )
+        rows = sorted(found.get(state.entity_id, []), key=lambda s: s.last_changed)
+        # The last seconds may not be stored yet.
+        states = [*rows, state]
+        change = find_change(states, on, start, restarts)
+        if len(rows) < RECENT:
+            break
+        # The first of only the latest records says nothing about what came before.
+        if limit and change.when and change.when != rows[0].last_changed:
+            break
+    if change.when or change.before:
+        return change
+    since = max(start, min(max(limits), states[0].last_changed))
+    return Change(None, False, since)
+
+
+def _say_past(when: datetime) -> str:
+    when, now = dt_util.as_local(when), dt_util.now()
+    away = (now.date() - when.date()).days
+    clock = say_moment(when, when)
+    if away < 2:
+        return f"{'yesterday' if away else 'today'} {clock}"
+    if away < 7:
+        return f"{WEEKDAYS[when.weekday()].capitalize()} {clock}"
+    return say_moment(when, now).removeprefix("on ")
+
+
+def _say_span(since: datetime) -> str:
+    """Say how far back is known, or nothing if that is next to nothing."""
+    hours = (dt_util.utcnow() - since) / timedelta(hours=1)
+    if hours < 2:
+        return ""
+    days = round(hours / 24, 1)
+    return f"{int(hours)} hours" if days < 2 else f"{int(days)} days"
+
+
+def _name(home: Home, state: State) -> str:
+    """Return "Hall Smoke Detector" for the "Smoke" of a detector with that name."""
+    kind = set(words((state.attributes.get("device_class") or "").replace("_", " ")))
+    for reading in home.readings:
+        if reading.entity_id == state.entity_id:
+            thing = set(words(reading.thing))
+            if kind <= thing and set(words(state.name)) - thing <= kind:
+                return reading.thing
+    return state.name
+
+
+def _say(home: Home, state: State, verb: Verb, on: bool, change: Change) -> str:
+    name, span = _name(home, state), _say_span(change.known_since)
+    if _is_on(state) == on:
+        if change.when:
+            since = _say_past(change.when).removeprefix("today at ")
+            return f"{name} {verb.still} since {since}."
+        return f"{name} {verb.still} for at least {span}." if span else ""
+    if change.when:
+        return f"{name} {verb.last} {_say_past(change.when)}."
+    if change.before or not span:
+        return ""
+    return f"{name} {verb.never} in the last {span}."
+
+
+def show_locks(hass: HomeAssistant, home: Home, text: str) -> str:
+    """Show the locks that a question is about, and say how they are now."""
+    if not LOCK.search(text):
+        return ""
+    said, shared = set(words(text)) - {"door", "lock"}, {}
+    for lock in home.locks:
+        own = set(words(" ".join((lock.name, *lock.aliases, lock.area or ""))))
+        shared[lock] = len(own & said)
+    best = max(shared.values(), default=0)
+    if not best and WHICH_DOOR.search(text):
+        return ""
+    states = [
+        hass.states.get(lock.entity_id) for lock in shared if shared[lock] == best
+    ]
+    states = [state for state in states if state]
+    home.show(states)
+    return " ".join(f"{state.name} is {state.state}." for state in states)
+
+
+async def async_add_time(
+    hass: HomeAssistant, home: Home, text: str, speech: str
+) -> str:
+    """Say when what the answer is about last happened, or why that isn't known."""
+    asked = []
+    # "How long have the lights been on" isn't about the ones that are off.
+    about = home.shown if HOW_LONG.search(text) else home.among | home.shown
+    for state in about.values():
+        verbs, on = _verbs(state), wants_on(state, text)
+        if verbs is None or on is None:
+            return f"{ONLY_NOW} {speech}" if _needs_time(text) else speech
+        asked.append((state, verbs[0 if on else 1], on))
+    if not _needs_time(text):
+        # "Did the gate close" is a no while it's open, whatever it did last week.
+        if any(not on and _is_on(state) is not False for state, _, on in asked):
+            return speech
+    found = await _async_find(hass, home, asked)
+    if found in (TOO_MANY, TOO_LONG_AGO, NOT_KEPT, NOT_READ):
+        return f"{found} {speech}" if _needs_time(text) else speech
+    return found
+
+
+async def _async_find(
+    hass: HomeAssistant, home: Home, asked: list[tuple[State, Verb, bool]]
+) -> str:
+    """Look all of these up, and say which did it last."""
+    if "recorder" not in hass.config.components:
+        return NOT_KEPT
+    if len(asked) > MOST_TO_LOOK_UP:
+        return TOO_MANY
+    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+    from sqlalchemy.exc import SQLAlchemyError  # noqa: PLC0415
+
+    recorder = get_instance(hass)
+    kept = recorder.entity_filter
+    if kept and not all(kept(state.entity_id) for state, _, _ in asked):
+        return NOT_KEPT
+    found, entities = [], er.async_get(hass)
+    try:
+        for state, verb, on in asked:
+            entry = entities.async_get(state.entity_id)
+            added = entry.created_at if entry else None
+            change = await recorder.async_add_executor_job(
+                _look_up, hass, state, on, added
+            )
+            found.append((state, verb, on, change))
+    except SQLAlchemyError as err:
+        _LOGGER.warning("The history couldn't be read: %s", err)
+        return NOT_READ
+    if len(found) == 1:
+        return _say(home, *found[0]) or TOO_LONG_AGO
+    if happened := [one for one in found if one[3].when]:
+        latest = max(happened, key=lambda one: one[3].when)
+        home.shown = {latest[0].entity_id: latest[0]}
+        return _say(home, *latest)
+    span = _say_span(max(one[3].known_since for one in found))
+    if not span or any(one[3].before for one in found):
+        return TOO_LONG_AGO
+    never = found[0][1].never.replace("hasn't", "has")
+    return f"None of the {len(found)} {never} in the last {span}."

@@ -3,7 +3,8 @@
   "name": "Havelo Command Dispatch",
   "after_dependencies": [
     "assist_pipeline",
-    "intent"
+    "intent",
+    "recorder"
   ],
   "codeowners": [
     "@havelo-app"

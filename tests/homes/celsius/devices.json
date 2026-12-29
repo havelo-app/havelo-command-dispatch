@@ -9,7 +9,11 @@
   "attrs": {
    "brightness": "200"
   },
-  "seg": false
+  "seg": false,
+  "history": [
+   ["off", 60],
+   ["on", 3]
+  ]
  },
  {
   "id": "light.lounge_floor_lamp",
@@ -41,7 +45,11 @@
   "attrs": {
    "brightness": "255"
   },
-  "seg": false
+  "seg": false,
+  "history": [
+   ["off", 60],
+   ["on", 6]
+  ]
  },
  {
   "id": "light.toms_bedside",
@@ -97,7 +105,12 @@
   "state": "off",
   "x": true,
   "attrs": {},
-  "seg": false
+  "seg": false,
+  "history": [
+   ["off", 200],
+   ["on", 80],
+   ["off", 75, 70]
+  ]
  },
  {
   "id": "cover.lounge_curtains",
@@ -136,7 +149,12 @@
    "device_class": "gate",
    "current_position": "0"
   },
-  "seg": false
+  "seg": false,
+  "history": [
+   ["closed", 200],
+   ["open", 30],
+   ["closed", 29.5]
+  ]
  },
  {
   "id": "switch.kettle",
@@ -146,7 +164,12 @@
   "state": "off",
   "x": true,
   "attrs": {},
-  "seg": false
+  "seg": false,
+  "history": [
+   ["off", 200],
+   ["on", 28],
+   ["off", 27.9]
+  ]
  },
  {
   "id": "switch.dehumidifier_plug",
@@ -195,7 +218,11 @@
    "device_class": "tv",
    "volume_level": "0.3"
   },
-  "seg": false
+  "seg": false,
+  "history": [
+   ["off", 120],
+   ["on", 74]
+  ]
  },
  {
   "id": "media_player.kitchen_radio",
@@ -285,7 +312,11 @@
   "attrs": {
    "device_class": "door"
   },
-  "seg": false
+  "seg": false,
+  "history": [
+   ["off", 120],
+   ["on", 27]
+  ]
  },
  {
   "id": "vacuum.henry",
@@ -540,7 +571,11 @@
    "device_class": "smoke"
   },
   "seg": false,
-  "device": "Kitchen Smoke Detector"
+  "device": "Kitchen Smoke Detector",
+  "history": [
+   ["on", 52],
+   ["off", 51.9]
+  ]
  },
  {
   "id": "binary_sensor.kitchen_smoke_co",
@@ -553,7 +588,10 @@
    "device_class": "carbon_monoxide"
   },
   "seg": false,
-  "device": "Kitchen Smoke Detector"
+  "device": "Kitchen Smoke Detector",
+  "history": [
+   ["off", 239.9]
+  ]
  },
  {
   "id": "binary_sensor.kitchen_smoke_problem",
@@ -595,5 +633,20 @@
   },
   "seg": false,
   "device": "Kitchen Smoke Detector"
+ },
+ {
+  "id": "lock.front_door",
+  "domain": "lock",
+  "name": "Front Door Lock",
+  "area": null,
+  "state": "locked",
+  "x": true,
+  "attrs": {},
+  "seg": false,
+  "history": [
+   ["locked", 100],
+   ["unlocked", 7],
+   ["locked", 6]
+  ]
  }
 ]

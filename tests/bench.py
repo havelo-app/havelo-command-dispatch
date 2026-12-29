@@ -7,11 +7,12 @@
   save [FILE|TEXT] send requests and store the replies in expected.tsv
   check            the home's checks.py, with pass or fail
   weather          weather answers for services with different forecasts, no AI
+  past             what counts as a change in a device's history, no AI
   nonsense         a pretend AI that writes nonsense, in a test home of its own
   stop             remove the test home
   run [HOME...]    all of the above for each home, or every one in homes/
 
-ask, check, weather, nonsense and run fail if anything is wrong. A reply that only words
+ask, check, weather, past, nonsense and run fail if anything is wrong. A reply that only words
 the same thing differently isn't.
 
 OLLAMA_URL is the address of the AI server, http://localhost:11434 if it's not
@@ -362,6 +363,12 @@ def weather():
     return subprocess.run(["docker", "exec", NAME, *test]).returncode == 0
 
 
+def past():
+    docker("cp", "-q", str(HERE / "past_test.py"), f"{NAME}:/tmp/past_test.py")
+    test = ("python3", "/tmp/past_test.py")
+    return subprocess.run(["docker", "exec", NAME, *test]).returncode == 0
+
+
 async def nonsense():
     """Break a pretend AI in every way it can, and see that nothing happens."""
 
@@ -397,6 +404,7 @@ async def run(homes):
         await start(home)
         if not number:
             good &= weather()
+            good &= past()
         if Path(home, "checks.py").exists():
             good &= await check()
         good &= await ask([], save=False)
@@ -414,6 +422,8 @@ if __name__ == "__main__":
         sys.exit(not asyncio.run(check()))
     elif command == "weather":
         sys.exit(not weather())
+    elif command == "past":
+        sys.exit(not past())
     elif command == "nonsense":
         sys.exit(not asyncio.run(nonsense()))
     elif command == "run":

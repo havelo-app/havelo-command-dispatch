@@ -96,6 +96,7 @@ from .forms import (
 from .home import COMMON, KINDS, Device, Home, words
 from .ollama import NonsenseError, async_chat, async_unload
 from .others import about_music, busy_players, is_tv, join
+from .past import asks_past, async_add_time, show_locks
 from .readings import (
     ALARM,
     LOW,
@@ -173,12 +174,6 @@ SOUNDS = re.compile(
 NOT_HEARD = "I didn't catch that. Ask me again."
 NOT_FOUND = "I can't find that. It may not be exposed to Assist in Home Assistant."
 MINE = re.compile(r"\b(my|our|his|her|their)\b", re.IGNORECASE)
-# "When did it last open": a state is only about now.
-LOOKS_BACK = re.compile(
-    r"\bwhen (did|was|were)\b|\blast time\b|\bhow long ago\b|^\W*did\b.*\blast\b",
-    re.IGNORECASE,
-)
-ONLY_NOW = "I can only tell how things are now."
 NO_VERB = re.compile(
     r"^\W*(the|my|our|his|her|their)\b(?!.*\b(on|off|up|down)\W*$)", re.I
 )
@@ -282,9 +277,9 @@ def _is_asked(action: dict[str, Any], text: str) -> bool:
     return is_one(action) or action["what"] not in (*SIMPLE, "everything")
 
 
-def _looks_back(home: Home, text: str) -> bool:
-    """Whether they ask when something was, and no sensor holds that time."""
-    return bool(LOOKS_BACK.search(text)) and not any(
+def _has_time(home: Home) -> bool:
+    """Whether the answer is a time already, like that of the last self-test."""
+    return any(
         state.attributes.get("device_class") == "timestamp"
         for state in home.shown.values()
     )
@@ -485,9 +480,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             elif SOUNDS.match(heard) and not (waiting and waiting.offer):
                 speech = NOT_HEARD
             else:
-                speech, asks = await self._async_act(home, text, user_input)
-                if home.shown and not home.events and _looks_back(home, text):
-                    speech = f"{ONLY_NOW} {speech}"
+                speech, asks = await self._async_answer(home, text, user_input)
             failed = False
         except UnsureError as unsure:
             speech, asks, question, failed = unsure.speech, True, unsure, False
@@ -537,6 +530,26 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             continue_conversation=asks,
         )
 
+    async def _async_answer(
+        self, home: Home, text: str, user_input: conversation.ConversationInput
+    ) -> tuple[str, bool]:
+        """Handle a request, and look in the past if it asks about that."""
+        if len(parts := questions_and_commands(home, text)) > 1:
+            return await self._async_each(home, parts, user_input)
+        before, home.shown, home.among = home.shown, {}, {}
+        try:
+            asks_it = is_question(text) or not COMMANDS.search(text)
+            past = asks_it and asks_past(text)
+            speech, asks = past and show_locks(self.hass, home, text), False
+            if not speech:
+                speech, asks = await self._async_act(home, text, user_input)
+            shows = home.shown or home.among
+            if past and shows and not (home.events or _has_time(home)):
+                speech = await async_add_time(self.hass, home, text, speech)
+        finally:
+            home.shown = before | home.shown
+        return speech, asks
+
     async def _async_act(
         self, home: Home, text: str, user_input: conversation.ConversationInput
     ) -> tuple[str, bool]:
@@ -548,8 +561,6 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             return "You're welcome.", False
         if WHAT_CAN_YOU_DO.search(text):
             return self._abilities(home), False
-        if len(parts := questions_and_commands(home, text)) > 1:
-            return await self._async_each(home, parts, user_input)
         if rest := split_doors(home, text):
             said, asks = await self._async_act(home, rest, user_input)
             return f"{said} {NO_DOORS}", asks
@@ -671,7 +682,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         said: list[str] = []
         for part in parts:
             try:
-                speech, asks = await self._async_act(home, part, user_input)
+                speech, asks = await self._async_answer(home, part, user_input)
             except UnsureError as unsure:
                 unsure.speech = " ".join((*said, unsure.speech))
                 raise
@@ -1072,7 +1083,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         if asks_weather(text) or asks_calendar(text) or changes_calendar(text):
             return False
         if is_question(text):
-            if find(home, text):
+            if asks_past(text) or find(home, text):
                 return False
             if CLOCK.search(text) or home.named(text):
                 return True

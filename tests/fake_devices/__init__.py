@@ -7,6 +7,7 @@ cover whose name starts with "All" is a group of its room's.
 import json
 import pathlib
 import re
+import time
 
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.helpers import area_registry as ar
@@ -15,6 +16,7 @@ from homeassistant.helpers.discovery import async_load_platform
 from homeassistant.helpers.entity import Entity
 
 DOMS = [
+    "lock",
     "light",
     "cover",
     "fan",
@@ -139,6 +141,14 @@ class Fake(Entity):
                     and not x["seg"]
                 ]
             }
+
+    async def async_added_to_hass(s):
+        """Store a past: each state, the hours since it began and its lost connections."""
+        for state, hours, *lost in s.e.get("history", ()):
+            then = time.time() - hours * 3600
+            for one in (state, *("unavailable", state) * sum(lost)):
+                s.hass.states.async_set(s.entity_id, one, timestamp=then)
+                then += 60
 
     @property
     def available(s):

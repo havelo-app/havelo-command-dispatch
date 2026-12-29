@@ -116,6 +116,11 @@ WAITS = re.compile(
     rf"{_SAME_THOUGHT}\b{_EVENT})",
     re.IGNORECASE,
 )
+# "Tell me when the kettle was last on" has nothing to wait for.
+WHEN_IT_WAS = re.compile(
+    rf"\b(tell me|let me know|check|see) when\b{_SAME_THOUGHT}\b(was|were|did|last|went)\b",
+    re.IGNORECASE,
+)
 JOINED = re.compile(r"\s*(?:[,;]|\b(?:and|then|also|plus)\b)\s*", re.IGNORECASE)
 HOW_WARM = re.compile(
     r"\bhow (warm|cold|hot|cool|humid|damp|dry) (is|are) (the|my|our) "
@@ -514,7 +519,7 @@ LATER_QUESTION = re.compile(
 
 def is_question(text: str) -> bool:
     """Whether this only asks something."""
-    if QUESTION.search(text) or LATER_QUESTION.search(text):
+    if any(p.search(text) for p in (QUESTION, LATER_QUESTION, WHEN_IT_WAS)):
         return True
     # "The washer still running?", but not "could you open the shades?"
     return text.rstrip().endswith("?") and not (
@@ -530,6 +535,8 @@ def asks_something(text: str) -> bool:
 
 def waits(text: str) -> bool:
     """Whether something should only happen later, once something else has."""
+    if WHEN_IT_WAS.search(text):
+        return False
     return bool(COMMANDS.search(text) and WAITS.search(text))
 
 
