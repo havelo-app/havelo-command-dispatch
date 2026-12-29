@@ -177,6 +177,7 @@ MINE = re.compile(r"\b(my|our|his|her|their)\b", re.IGNORECASE)
 NO_VERB = re.compile(
     r"^\W*(the|my|our|his|her|their)\b(?!.*\b(on|off|up|down)\W*$)", re.I
 )
+IS_IT = re.compile(r"^\W*(is|are|did|has|have)\b", re.IGNORECASE)
 TELL_ME = re.compile(r"\b(tell me|let me know)\b", re.IGNORECASE)
 # What people say around the name when they answer "Which one?".
 AROUND_A_NAME = set(
@@ -540,7 +541,9 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         try:
             asks_it = is_question(text) or not COMMANDS.search(text)
             past = asks_it and asks_past(text)
-            speech, asks = past and show_locks(self.hass, home, text), False
+            # "Is it locked" isn't about whether the door is closed.
+            of_lock = past or (IS_IT.search(text) and not has_more_parts(text))
+            speech, asks = of_lock and show_locks(self.hass, home, text), False
             if not speech:
                 speech, asks = await self._async_act(home, text, user_input)
             shows = home.shown or home.among

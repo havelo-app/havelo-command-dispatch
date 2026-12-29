@@ -106,6 +106,7 @@ CHECKS = {
     "when was the front door last unlocked": says(
         r"^Front Door Lock was last unlocked (today|yesterday) at"
     ),
+    "is the front door locked": says(r"^Front Door Lock is locked\.$"),
     "when was the back door last unlocked": says(ONLY_NOW),
     "turn off the lounge lights and tell me when the kettle was last on": lambda c, s: (
         "light.lounge_ceiling" in c and re.search(rf"Kettle last turned on {DAY}", s)
