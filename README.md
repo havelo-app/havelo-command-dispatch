@@ -55,7 +55,7 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **We're out of eggs and coffee, put them on the shopping list** | Adds eggs and coffee |
 | **Did I leave the back door open** | Says whether it's open |
 | **How much charge does the car have** | Reads the car's battery sensor |
-| **When did the smoke detector last go off** | Says when, from Home Assistant's history |
+| **When did the smoke detector last go off** | Says when, and for how long |
 | **Am I free tomorrow afternoon** | Lists what's on your calendars then |
 | **Set the thermostat to 72** | Asks which one, if there are several |
 

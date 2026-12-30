@@ -13,6 +13,7 @@ from homeassistant.util import dt as dt_util
 from .calendars import say_moment
 from .forms import WHEN_IT_WAS
 from .home import COMMON, Home, words
+from .periods import say_length
 from .weather import WEEKDAYS
 
 _LOGGER = logging.getLogger(__name__)
@@ -150,6 +151,8 @@ class Change:
     # It was that way already when the records start, so it did happen before.
     before: bool
     known_since: datetime
+    # Empty while it still is that way.
+    until: datetime | None = None
 
 
 def asks_past(text: str) -> bool:
@@ -161,7 +164,7 @@ def _needs_time(text: str) -> bool:
     return any(p.search(text) for p in (ASKS_WHEN, HOW_LONG, WHEN_IT_WAS))
 
 
-def _is_on(state: State) -> bool | None:
+def is_on(state: State) -> bool | None:
     """Return which way it is, or None if it can't be known."""
     # What the recorder returns has no domain.
     if state.entity_id.startswith("media_player.") and state.state in PLAYING:
@@ -171,7 +174,7 @@ def _is_on(state: State) -> bool | None:
     return False if state.state in ENDED else None
 
 
-def _verbs(state: State) -> tuple[Verb, Verb] | None:
+def verbs_of(state: State) -> tuple[Verb, Verb] | None:
     """Return the words for a device with two states, both ways."""
     if state.domain != "binary_sensor":
         return VERBS.get(state.domain)
@@ -185,7 +188,7 @@ def wants_on(state: State, text: str) -> bool | None:
         # A door that was opened may have been unlocked for hours.
         return None
     if HOW_LONG.search(text):
-        return _is_on(state)
+        return is_on(state)
     if is_lock:
         return bool(UNLOCK.search(text))
     # A name can have such a word too, like the "End Table Lamp" and "Car Charging".
@@ -200,20 +203,22 @@ def wants_on(state: State, text: str) -> bool | None:
         if STARTS.search(said) or (state.domain == "vacuum" and CLEANS.search(said)):
             return True
     # "When was someone last in the hall": motion is all that it can tell.
-    return True if _verbs(state) == SAW_MOTION else None
+    return True if verbs_of(state) == SAW_MOTION else None
 
 
 def find_change(
     states: list[State], on: bool, start: datetime, restarts: list[datetime]
 ) -> Change:
     """Find when it last went that way. Coming back from a restart isn't a change."""
-    when = None
-    known = [state for state in states if _is_on(state) is not None]
+    when = until = None
+    known = [state for state in states if is_on(state) is not None]
     for earlier, later in pairwise(known):
-        if _is_on(later) == on != _is_on(earlier):
-            when = later.last_changed
-    if when or not known or _is_on(known[0]) != on:
-        return Change(when, False, start)
+        if is_on(later) == on != is_on(earlier):
+            when, until = later.last_changed, None
+        elif is_on(later) != on == is_on(earlier):
+            until = later.last_changed
+    if when or not known or is_on(known[0]) != on:
+        return Change(when, False, start, until)
     # A detector that was quiet for long has no older record: they are deleted. So the
     # first one there is may be the alarm itself.
     first = known[0].last_changed
@@ -222,7 +227,7 @@ def find_change(
     )
     if came_back or first <= start:
         return Change(None, True, max(first, start))
-    return Change(first, False, start)
+    return Change(first, False, start, until)
 
 
 def _look_up(
@@ -298,7 +303,7 @@ def _say_span(since: datetime) -> str:
     return f"{int(hours)} hours" if days < 2 else f"{int(days)} days"
 
 
-def _name(home: Home, state: State) -> str:
+def say_name(home: Home, state: State) -> str:
     """Return "Hall Smoke Detector" for the "Smoke" of a detector with that name."""
     kind = set(words((state.attributes.get("device_class") or "").replace("_", " ")))
     for reading in home.readings:
@@ -309,15 +314,68 @@ def _name(home: Home, state: State) -> str:
     return state.name
 
 
-def _say(home: Home, state: State, verb: Verb, on: bool, change: Change) -> str:
-    name, span = _name(home, state), _say_span(change.known_since)
-    if _is_on(state) == on:
+def called(home: Home, state: State, text: str) -> str:
+    """Return what they called a device: "the back door", or nothing if unsure.
+
+    The words have to lead to this device alone, or its name has to be said.
+    """
+    kind = str(state.attributes.get("device_class") or "").replace("_", " ")
+    name = set(words(say_name(home, state)))
+    runs: list[list[str]] = [[]]
+    for token in re.findall(r"[\w'’]+", text):
+        if (own := set(words(token))) and own <= name:
+            runs[-1].append(token)
+        else:
+            runs.append([])
+    # "The dryer", and not the "energy" of its sensor.
+    runs = [run for run in runs if set(words(" ".join(run))) - set(words(kind))] or [
+        run for run in runs if run
+    ]
+    if not runs:
+        return ""
+    best = max(runs, key=len)
+    said = set(words(" ".join(best)))
+    others = {
+        device.entity_id: set(words(f"{device.name} {device.area or ''}"))
+        for device in (*home.devices, *home.others, *home.readings, *home.locks)
+        if device.entity_id != state.entity_id
+        and device.entity_id.split(".")[0] == state.domain
+    }
+    mine = {
+        reading.thing
+        for reading in home.readings
+        if reading.entity_id == state.entity_id
+    }
+    for reading in home.readings:
+        # The battery of the same detector is no other detector.
+        if reading.thing in mine or (kind and reading.kind != kind.replace(" ", "_")):
+            others.pop(reading.entity_id, None)
+    if any(said <= other for other in others.values()):
+        return ""
+    phrase = " ".join(best)
+    before = re.search(rf"\b(the|my|our)\s+{re.escape(phrase)}", text, re.IGNORECASE)
+    owner = before[1].lower() if before else "the"
+    return f"{ {'my': 'your', 'our': 'your'}.get(owner, owner) } {phrase}"
+
+
+def _say(
+    home: Home, state: State, verb: Verb, on: bool, change: Change, text: str
+) -> str:
+    known, span = called(home, state, text), _say_span(change.known_since)
+    name = known[:1].upper() + known[1:] or say_name(home, state)
+    if is_on(state) == on:
         if change.when:
             since = _say_past(change.when).removeprefix("today at ")
             return f"{name} {verb.still} since {since}."
         return f"{name} {verb.still} for at least {span}." if span else ""
     if change.when:
-        return f"{name} {verb.last} {_say_past(change.when)}."
+        when = _say_past(change.when)
+        # How long a light was off says nothing about when it went off.
+        long = say_length(change.until - change.when) if on and change.until else ""
+        ends = f", for {long}." if long else "."
+        if known:
+            return f"{when[:1].upper()}{when[1:]}{ends}"
+        return f"{name} {verb.last} {when}{ends}"
     if change.before or not span:
         return ""
     return f"{name} {verb.never} in the last {span}."
@@ -352,22 +410,25 @@ async def async_add_time(
     # "How long have the lights been on" isn't about the ones that are off.
     about = home.shown if HOW_LONG.search(text) else home.among | home.shown
     for state in about.values():
-        verbs, on = _verbs(state), wants_on(state, text)
+        verbs, on = verbs_of(state), wants_on(state, text)
         if verbs is None or on is None:
             return f"{ONLY_NOW} {speech}" if _needs_time(text) else speech
         asked.append((state, verbs[0 if on else 1], on))
     if not _needs_time(text):
         # "Did the gate close" is a no while it's open, whatever it did last week.
-        if any(not on and _is_on(state) is not False for state, _, on in asked):
+        if any(not on and is_on(state) is not False for state, _, on in asked):
             return speech
-    found = await _async_find(hass, home, asked)
+    found = await _async_find(hass, home, asked, text)
     if found in (TOO_MANY, TOO_LONG_AGO, NOT_KEPT, NOT_READ):
         return f"{found} {speech}" if _needs_time(text) else speech
     return found
 
 
 async def _async_find(
-    hass: HomeAssistant, home: Home, asked: list[tuple[State, Verb, bool]]
+    hass: HomeAssistant,
+    home: Home,
+    asked: list[tuple[State, Verb, bool]],
+    text: str,
 ) -> str:
     """Look all of these up, and say which did it last."""
     if "recorder" not in hass.config.components:
@@ -394,11 +455,11 @@ async def _async_find(
         _LOGGER.warning("The history couldn't be read: %s", err)
         return NOT_READ
     if len(found) == 1:
-        return _say(home, *found[0]) or TOO_LONG_AGO
+        return _say(home, *found[0], text) or TOO_LONG_AGO
     if happened := [one for one in found if one[3].when]:
         latest = max(happened, key=lambda one: one[3].when)
         home.shown = {latest[0].entity_id: latest[0]}
-        return _say(home, *latest)
+        return _say(home, *latest, "")
     span = _say_span(max(one[3].known_since for one in found))
     if not span or any(one[3].before for one in found):
         return TOO_LONG_AGO

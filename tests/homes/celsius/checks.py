@@ -85,35 +85,35 @@ CHECKS = {
     "is the pool pump on": missing,
     "is the sprinkler running": missing,
     "is the hallway camera recording": missing,
-    "did the kitchen smoke detector last go off": says(
-        rf"^Kitchen Smoke Detector last went off {DAY}"
-    ),
+    "did the kitchen smoke detector last go off": says(rf"(?i)^{DAY}.*, for \d+ "),
     "is the smoke detector ok": lambda c, s: "Smoke is clear" in s,
     "what's the battery of the kitchen smoke detector": lambda c, s: "88%" in s,
-    "when was the last time the kettle was on": says(rf"^Kettle last turned on {DAY}"),
+    "when was the last time the kettle was on": says(rf"(?i)^{DAY}.*, for \d+ "),
     "when did the carbon monoxide detector last go off": says(
-        r"Carbon monoxide hasn't gone off in the last 10 days"
+        r"hasn't gone off in the last \d+ days"
     ),
     "when was the smoke detector last tested": says(ONLY_NOW),
-    "when did the back door last open": says(rf"^Back Door has been open since {DAY}"),
-    "when was the back door last closed": says(rf"^Back Door last closed {DAY}"),
+    "when did the back door last open": says(
+        rf"^The back door has been open since {DAY}"
+    ),
+    "when was the back door last closed": says(rf"(?i)^{DAY}[^,]*\.$"),
     "did the back door close": says(r"^Back Door is open\.$"),
     "are the floor lamp and the bedside lamp on": lambda c, s: not c,
     "how long were the floor lamp and the bedside lamp on yesterday": lambda c, s: (
         not c
     ),
     "is the gate open": says(r"^Driveway Gate is closed\.$"),
-    "when was the gate last open": says(rf"^Driveway Gate last opened {DAY}"),
-    "did the gate close": says(rf"^Driveway Gate has been closed since {DAY}"),
+    "when was the gate last open": says(rf"(?i)^{DAY}.*, for \d+ "),
+    "did the gate close": says(rf"^The gate has been closed since {DAY}"),
     # Its connection was lost 70 times since.
-    "when were the fairy lights last on": says(rf"^Fairy Lights last turned on {DAY}"),
+    "when were the fairy lights last on": says(rf"(?i)^{DAY}.*, for \d+ "),
     "when was the front door last unlocked": says(
-        r"^Front Door Lock was last unlocked (today|yesterday) at"
+        r"^(Today|Yesterday) at .*, for 1 hour"
     ),
     "is the front door locked": says(r"^Front Door Lock is locked\.$"),
     "when was the back door last unlocked": says(ONLY_NOW),
     "turn off the lounge lights and tell me when the kettle was last on": lambda c, s: (
-        "light.lounge_ceiling" in c and re.search(rf"Kettle last turned on {DAY}", s)
+        "light.lounge_ceiling" in c and re.search(rf"(?i){DAY}.*, for \d+ ", s)
     ),
     ("turn on the lights in the loft", "yeah"): lambda c, s: (
         not c and "didn't catch that" in s
