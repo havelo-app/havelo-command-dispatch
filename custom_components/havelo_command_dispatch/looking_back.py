@@ -83,7 +83,7 @@ def _stayed(verb: Verb) -> str:
     return was.replace("was ", "stayed ", 1) if was.startswith("was ") else was
 
 
-def _did(verb: Verb) -> str:
+def say_did(verb: Verb) -> str:
     """Return "opened" for "last opened"."""
     return verb.last.replace("last ", "", 1)
 
@@ -126,7 +126,7 @@ def say_times(
             return f"Not once {said}. {subject} {_was(verb)} already."
         count = say_count(began, period, now, "" if asked.period else f" {said}")
         if not known:
-            count = f"{name} {_did(verb)} {count[:1].lower() + count[1:]}"
+            count = f"{name} {say_did(verb)} {count[:1].lower() + count[1:]}"
         return f"{count}."
     if asked.says(HOW_LONG):
         start = "It" if known else name
@@ -135,7 +135,7 @@ def say_times(
             return f"{long}, {_from_to(times[0], period, now)}."
         number = COUNTED[len(times)] if len(times) < len(COUNTED) else len(times)
         return f"{long}, in {number} stretches."
-    first = "" if known else f"{name} {_did(verb)} "
+    first = "" if known else f"{name} {say_did(verb)} "
     if asked.says(WHEN) and began:
         if len(began) > 4:
             last = at_moment(began[-1].start, period, now)
@@ -469,7 +469,7 @@ def _say_several(
     if not did:
         verb = found[0][1][0 if found[0][2] else 1]
         none = "neither" if len(found) == 2 else f"none of the {len(found)}"
-        way = _was(verb) if asked.says(STATE_IS) else _did(verb)
+        way = _was(verb) if asked.says(STATE_IS) else say_did(verb)
         return f"No, {none} {way} {period.said}."
     home.shown = {one[0].entity_id: one[0] for one in did}
     if len(did) == 1:
@@ -497,10 +497,10 @@ def _say_several(
             parts.append(f"{name} {_was(verb)} {_from_to(times[0], period, now)}")
         elif len(times) == 1:
             parts.append(
-                f"{name} {_did(verb)} {at_moment(times[0].start, period, now)}"
+                f"{name} {say_did(verb)} {at_moment(times[0].start, period, now)}"
             )
         else:
-            parts.append(f"{name} {_did(verb)} {say_often(len(times))}")
+            parts.append(f"{name} {say_did(verb)} {say_often(len(times))}")
     if (more := len(did) - MOST_NAMED) > 0:
         parts.append(f"{more} more did too")
     return f"{', '.join(parts[:-1])} and {parts[-1]}."

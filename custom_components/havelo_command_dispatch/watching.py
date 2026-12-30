@@ -466,7 +466,7 @@ class Watcher:
                     return read
                 every += read[0]
                 sinces.append(read[1])
-            found.append((camera, _together(every), max(sinces, default=period.end)))
+            found.append((camera, together(every), max(sinces, default=period.end)))
         return found
 
     def _draw(self, camera: Camera, period: Period, times: list[Time]) -> None:
@@ -480,10 +480,7 @@ class Watcher:
         )
 
     async def _async_past(self, cameras: list[Camera], period: Period) -> str:
-        if period.at:
-            start, end = period.at - ABOUT_THEN, period.at + ABOUT_THEN
-            around = f"around {say_clock(period.at)}"
-            period = Period(start, min(end, self.now), around, period.label)
+        period = around(period, self.now)
         found = await self._async_read(cameras, period)
         return found if isinstance(found, str) else self._say_found(found, period)
 
@@ -566,7 +563,15 @@ class Watcher:
         return said[:1].upper() + said[1:]
 
 
-def _together(times: list[Time]) -> list[Time]:
+def around(period: Period, now: datetime) -> Period:
+    """Return the time around a moment, if they asked about one."""
+    if not period.at:
+        return period
+    start, end = period.at - ABOUT_THEN, period.at + ABOUT_THEN
+    return Period(start, min(end, now), f"around {say_clock(period.at)}", period.label)
+
+
+def together(times: list[Time]) -> list[Time]:
     """Join times that overlap, as a car and a truck are both a vehicle."""
     joined: list[Time] = []
     for time in sorted(times, key=lambda time: time.start):

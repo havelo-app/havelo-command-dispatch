@@ -189,6 +189,7 @@ def find_times(
     end: datetime,
     restarts: list[datetime],
     since: datetime,
+    read: Callable[[State], bool | None] = is_on,
 ) -> tuple[list[Time], datetime]:
     """Find every time it was that way, and from when on that is known.
 
@@ -197,13 +198,13 @@ def find_times(
     known = [
         (state.last_changed, way)
         for state in states
-        if (way := is_on(state)) is not None and state.last_changed < end
+        if (way := read(state)) is not None and state.last_changed < end
     ]
     if not known:
         return [], end
     first, way = known[0]
     if first > start:
-        came_back = is_on(states[0]) is None or any(
+        came_back = read(states[0]) is None or any(
             restart <= first <= restart + STARTING_UP for restart in restarts
         )
         if came_back or states[0].last_changed <= since:
@@ -287,6 +288,44 @@ def _look_up_times(
         since = max(since, added)
         restarts.append(added)
     return find_times(rows, on, start, end, restarts, since)
+
+
+@dataclass(frozen=True)
+class Watched:
+    """One device of many to look up, and how to read whether it was that way."""
+
+    state: State
+    read: Callable[[State], bool | None] = is_on
+    added: datetime | None = None
+
+
+def look_up_every(
+    hass: HomeAssistant, asked: list[Watched], period: Period
+) -> tuple[dict[str, list[Time]], datetime]:
+    """Find the times of many devices at once, and from when on they are known."""
+    from homeassistant.components.recorder import history  # noqa: PLC0415
+
+    start, end = dt_util.as_utc(period.start), dt_util.as_utc(period.end)
+    since, restarts = _limits(hass, start)
+    times: dict[str, list[Time]] = {one.state.entity_id: [] for one in asked}
+    if since >= end:
+        return times, since
+    # What changed at that very moment, as when the last person left, is left out.
+    just_before = start - timedelta(seconds=1)
+    found = history.get_significant_states(
+        hass, just_before, end, list(times), no_attributes=True
+    )
+    for one in asked:
+        entity_id, added = one.state.entity_id, one.added
+        rows = [row for row in found.get(entity_id, []) if isinstance(row, State)]
+        rows.sort(key=lambda state: state.last_updated)
+        if one.state.last_updated < end:
+            rows.append(one.state)
+        known, back = since, restarts
+        if added and not any(row.last_changed < added for row in rows):
+            known, back = max(since, added), [*restarts, added]
+        times[entity_id], _ = find_times(rows, True, start, end, back, known, one.read)
+    return times, since
 
 
 type Points = list[tuple[datetime, float | None]]
