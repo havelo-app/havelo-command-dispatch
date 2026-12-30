@@ -715,6 +715,8 @@ class Teller:
                 own = self.missed.is_placed and len(stories) == 1
                 name = "camera" if own else story.kept.camera.name
                 parts.append(f"the {name} saw {some} {when}")
+        if came and came[0].startswith("was "):
+            came[1:] = [visit.removeprefix("was ") for visit in came[1:]]
         return ([f"{some} {' and '.join(came)}"] if came else []) + parts
 
     def _place(self, camera: Camera) -> tuple[str, str]:
