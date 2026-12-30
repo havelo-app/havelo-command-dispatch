@@ -11,6 +11,9 @@ from homeassistant.core import State
 from homeassistant.util import dt as dt_util
 
 sys.path.insert(0, "/config")
+from custom_components.havelo_command_dispatch.forms import (  # noqa: E402
+    tidy,
+)
 from custom_components.havelo_command_dispatch.happened import (  # noqa: E402
     find_trips,
     trips_on,
@@ -261,6 +264,21 @@ DATES = {
     "did the gate open an hour ago": ("29 00:00", "29 14:30"),
     "did the gate open on the 27th": ("27 00:00", "28 00:00"),
     "did the gate open on christmas": ("25 00:00", "26 00:00"),
+    # The way that speech-to-text writes them.
+    "did the gate open december twenty-seventh": ("27 00:00", "28 00:00"),
+    "did the gate open on december twenty first": ("21 00:00", "22 00:00"),
+    "did the gate open december the twenty-second": ("22 00:00", "23 00:00"),
+    "did the gate open the twentieth of december": ("20 00:00", "21 00:00"),
+    "did the gate open on the twenty-seventh": ("27 00:00", "28 00:00"),
+    "did the gate open on the fifth": ("05 00:00", "06 00:00"),
+    "did the gate open on sunday december twenty-seventh": ("27 00:00", "28 00:00"),
+    "did the gate open sunday the twenty-seventh": ("27 00:00", "28 00:00"),
+    "did the gate open december 27th, 2026": ("27 00:00", "28 00:00"),
+    "did the gate open between two and four yesterday": ("28 14:00", "28 16:00"),
+    "did the gate open after half past nine last night": ("28 21:30", "29 08:00"),
+    "did the gate open since a quarter to eleven": ("29 10:45", "29 14:30"),
+    "did the gate open since six thirty": ("29 06:30", "29 14:30"),
+    "did the gate open in the last forty-five minutes": ("29 13:45", "29 14:30"),
     # A floor and the lights on a tree are no dates.
     "were the lights on the 2nd floor on": None,
     "did the christmas lights turn on": None,
@@ -361,14 +379,14 @@ QUESTIONS = [
     for text, wanted in dates.items()
 ]
 for text, wanted, now in QUESTIONS:
-    asked = ask(text, now)
+    asked = ask(tidy(text), now)
     period = asked and asked.period
     got = period and tuple(f"{at:%d %H:%M}" for at in (period.start, period.end))
     whole = not asked or all(
         word in asked.about
         for word in text.split()
         if word in ("open", "on", "lights")
-        if not (word == "on" and re.search("day|december|christmas$|27th", text))
+        if not (word == "on" and re.search("day|december|christmas$|th$", text))
     )
     right += (good := got == wanted and whole)
     if not good:

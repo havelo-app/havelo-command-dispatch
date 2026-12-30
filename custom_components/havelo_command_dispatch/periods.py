@@ -25,6 +25,8 @@ DAWN = 5
 _PART = r"(?P<part>morning|afternoon|evening|night)"
 _DAYS = "|".join(WEEKDAYS)
 _WEEKDAY = rf"(?P<weekday>{_DAYS})s?"
+# "Sunday the 27th" says it twice.
+_ITS_DAY = rf"(?:(?:{_DAYS}),? (?:the )?)?"
 _MONTH = "|".join(rf"{month[:3]}(?:{month[3:]})?" for month in MONTHS)
 _NTH = rf"(?:(?P<nth>\d{{1,2}})(?:st|nd|rd|th)?|(?P<word>{'|'.join(ORDINALS)}))"
 _BEFORE = r"(?:\b(?:in|over|during|for|within|from|at|of) )?(?:\bthe )?"
@@ -72,7 +74,8 @@ FORMS = {
         ),
         "part ago": rf"{_NUMBER} {_PART}s? ago",
         "clock ago": (
-            rf"(?:(?P<half>half an?) |{_NUMBER} )(?P<unit>minute|hour)s? ago"
+            rf"(?:(?P<half>half an?) |{_NUMBER} (?P<more>and a half )?)"
+            r"(?P<unit>minute|hour)s?(?P<too> and a half)? ago"
         ),
         "this time": r"(?:this|same) time yesterday",
         "day part": rf"(?P<day>{'|'.join(WEEKDAYS)}) {_PART}",
@@ -90,11 +93,14 @@ FORMS = {
         "weekend": r"(?:(?P<which>this|last|past) )?weekend",
         "yesterday": r"yesterday",
         "today": r"(?:today|all day|so far)",
-        "date": rf"(?P<month>{_MONTH})\.? {_NTH}",
-        "date of": rf"{_NTH} (?:of )?(?P<month>{_MONTH})",
-        "nth": rf"(?:on )?the (?P<nth>\d{{1,2}})(?:st|nd|rd|th){_ENDS}",
+        "date": rf"{_ITS_DAY}(?P<month>{_MONTH})\.?,? (?:the )?{_NTH}(?:,? 20\d\d)?",
+        "date of": rf"{_ITS_DAY}{_NTH} (?:of )?(?P<month>{_MONTH})",
+        "nth": (
+            rf"(?:(?:on )?{_ITS_DAY}the (?P<nth>\d{{1,2}})(?:st|nd|rd|th)"
+            rf"|on the (?P<word>{'|'.join(ORDINALS)})){_ENDS}"
+        ),
         "holiday": (
-            r"(?:on )?(?P<holiday>christmas eve|christmas|new year['’]?s eve|new year['’]?s"
+            r"(?:on )?(?:last |this )?(?P<holiday>christmas eve|christmas|new year['’]?s eve|new year['’]?s"
             rf"|halloween)(?: day)?{_ENDS}"
         ),
         "weekday": rf"(?:(?:last|this|past|this past) )?{_WEEKDAY}",
@@ -111,8 +117,19 @@ UNREAD = re.compile(
 CALENDAR = re.compile(r"\blast (week|month)\b", re.IGNORECASE)
 # "In the last week" is the past seven days, "last week" is the one before this one.
 ROLLS = re.compile(r"\b(the|this) (last|past)\b|\bpast\b", re.IGNORECASE)
-CLOCK = (
-    r"(?:(\d{1,2})(?::(\d\d))?(?: ?(a\.?m|p\.?m)\b\.?| o['’]?clock)?|(noon|midnight))"
+CLOCK = r"(?:(\d{1,2})(?!\d)(?::(\d\d))?(?: ?(a\.?m|p\.?m)\b\.?| o['’]?clock)?|(noon|midnight))"
+# "Around three" and "at half past nine", but not "after two attempts".
+_HOURS = "one two three four five six seven eight nine ten eleven twelve".split()
+_HOUR = rf"(?P<hour>\d{{1,2}}|{'|'.join(_HOURS)})"
+PART_OF_HOUR = re.compile(
+    rf"\b(?:(?P<half>half)|(?:a )?quarter) (?P<way>past|after|to|till) {_HOUR}\b",
+    re.IGNORECASE,
+)
+SPOKEN_HOUR = re.compile(
+    rf"\b(?P<how>at|around|about|after|since|before|until|by|between|from|and|to) {_HOUR}"
+    r"(?=\W*$|[?.,]| ?(?:[ap]\.?m|o['’]?clock|yesterday|today|tonight|last|this|on|in the"
+    rf"|and|to|until|while|when|{_DAYS})\b)",
+    re.IGNORECASE,
 )
 BETWEEN = re.compile(
     rf"\b(?:between|from) {CLOCK} (?:and|to|until|till) {CLOCK}", re.IGNORECASE
@@ -256,6 +273,10 @@ def _rolling(now: datetime, found: re.Match[str]) -> Period:
     return _days(now, round(count * UNITS[unit] / 24) - 1, 0, said)
 
 
+def _nth(found: re.Match[str]) -> int:
+    return int(found["nth"] or ORDINALS.index(found["word"].lower()) + 1)
+
+
 def _since_day(now: datetime, weekday: str) -> int:
     """Return how many days ago it last was that day. Today was a week ago."""
     return (now.weekday() - WEEKDAYS.index(weekday.lower())) % 7 or 7
@@ -289,6 +310,7 @@ def _read(name: str, found: re.Match[str], now: datetime) -> Period | None:
             return _part_of(now, _count_of(found["number"]), found["part"].lower())
         case "clock ago":
             count = 0.5 if found["half"] else _count_of(found["number"])
+            count += 0.5 if found["more"] or found["too"] else 0
             return _day_at(now, timedelta(hours=count * UNITS[found["unit"].lower()]))
         case "this time":
             return _day_at(now, timedelta(days=1))
@@ -336,15 +358,13 @@ def _read(name: str, found: re.Match[str], now: datetime) -> Period | None:
         case "weekday":
             return _whole_day(now, _since_day(now, found["weekday"]))
         case "nth":
-            last = now.date().replace(day=1) - timedelta(days=1)
-            month = now.month if int(found["nth"]) <= now.day else last.month
-            return _on_date(now, month, int(found["nth"]))
+            last, day = now.date().replace(day=1) - timedelta(days=1), _nth(found)
+            return _on_date(now, now.month if day <= now.day else last.month, day)
         case "holiday":
             said = re.sub(r"year['’]?s", "year", found["holiday"].lower())
             return _on_date(now, *HOLIDAYS[said])
     month = [name[:3] for name in MONTHS].index(found["month"][:3].lower()) + 1
-    day = int(found["nth"] or ORDINALS.index(found["word"].lower()) + 1)
-    return _on_date(now, month, day)
+    return _on_date(now, month, _nth(found))
 
 
 def _moment(
@@ -409,8 +429,26 @@ def _narrow(period: Period, text: str) -> tuple[Period, str]:
     return Period(period.start, period.end, period.said, period.label, moment), rest
 
 
+def _with_clocks(text: str) -> str:
+    """Write times as digits: "around half past three" becomes "around 3:30"."""
+
+    def hour_of(found: re.Match[str]) -> int:
+        said = found["hour"].lower()
+        return int(said) if said.isdigit() else _HOURS.index(said) + 1
+
+    def part(found: re.Match[str]) -> str:
+        hour, minute = hour_of(found), 30 if found["half"] else 15
+        if found["way"].lower() in ("to", "till"):
+            hour, minute = (hour - 1) or 12, 60 - minute
+        return f"{hour}:{minute}"
+
+    text = PART_OF_HOUR.sub(part, text)
+    return SPOKEN_HOUR.sub(lambda found: f"{found['how']} {hour_of(found)}", text)
+
+
 def past_period(text: str, now: datetime) -> tuple[Period | None, str]:
     """Find the period in a question, and return the question without it."""
+    whole, text = text, _with_clocks(text)
     for name, form in FORMS.items():
         if not (found := form.search(text)):
             continue
@@ -433,7 +471,7 @@ def past_period(text: str, now: datetime) -> tuple[Period | None, str]:
             return Period(moment, now, f"since {say_clock(moment)}"), rest
     period, rest = _narrow(today, text)
     if not period.at:
-        return None, text
+        return None, whole
     day = _whole_day(now, (now.date() - period.at.date()).days)
     return Period(day.start, day.end, day.said, day.label, period.at), rest
 

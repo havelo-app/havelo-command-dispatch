@@ -491,6 +491,13 @@ VALUES = {
 }
 _UNIT, _TEEN, _TEN = "|".join(UNITS), "|".join(TEENS), "|".join(TENS)
 _BIG = rf"(?:{_TEN})(?:[ -](?:{_UNIT}))?|{_TEEN}"
+ENDINGS = dict(
+    zip(
+        "first second third fourth fifth sixth seventh eighth ninth".split(),
+        "1st 2nd 3rd 4th 5th 6th 7th 8th 9th".split(),
+        strict=True,
+    )
+)
 # Speech-to-text often leaves out the apostrophe.
 SPELLED_OUT = {
     **{
@@ -516,6 +523,14 @@ def _amount(said: str) -> int:
 def with_digits(text: str) -> str:
     """Write amounts as digits: "sixty eight degrees" becomes "68 degrees"."""
     flags = re.IGNORECASE
+    # "December twenty-seventh". A first floor keeps its name.
+    text = re.sub(
+        rf"\b({_TEN})[ -]({'|'.join(ENDINGS)})\b",
+        lambda match: f"{_amount(match[1]) // 10}{ENDINGS[match[2].lower()]}",
+        text,
+        flags=flags,
+    )
+    text = re.sub(r"\bthirtieth\b", "30th", text, flags=flags)
     text = re.sub(
         rf"\b(a|{_UNIT}) hundred\b",
         lambda match: str(_amount(match[1]) * 100),
@@ -524,7 +539,7 @@ def with_digits(text: str) -> str:
     )
     # "At six thirty" is a time, "to three fifty" is a number.
     text = re.sub(
-        rf"\b(at|by|until|before|around) ({_UNIT}) ({_BIG})\b",
+        rf"\b(at|by|until|before|around|after|since) ({_UNIT}) ({_BIG})\b",
         lambda match: f"{match[1]} {_amount(match[2])}:{_amount(match[3])}",
         text,
         flags=flags,
