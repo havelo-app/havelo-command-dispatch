@@ -99,10 +99,13 @@ from .forms import (
     which_schema,
 )
 from .happened import (
+    CANNOT_TELL,
     HAPPENED,
     Teller,
+    async_find_trip,
     guess_missed,
     read_missed,
+    without_trip,
 )
 from .home import COMMON, KINDS, Device, Home, words
 from .looking_back import async_answer_number, async_answer_times, async_draw_last
@@ -583,6 +586,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if missed := read_missed(home, text, now):
                 teller = Teller(self.hass, home, missed, text)
                 return await teller.async_answer(), False
+            if found := await self._async_while_out(home, text, user_input):
+                return found
             if look := read_look(self.hass, home, text, now):
                 watcher = Watcher(self.hass, home, look, text)
                 return await watcher.async_answer(), False
@@ -606,6 +611,31 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         finally:
             home.shown = before | home.shown
         return speech, asks
+
+    async def _async_while_out(
+        self, home: Home, text: str, user_input: conversation.ConversationInput
+    ) -> tuple[str, bool] | None:
+        """Answer "did the garage open while we were out", if this is like that."""
+        about, mine = without_trip(text)
+        if not about or not is_question(text):
+            return None
+        # With a day in it, it is read like any other question about the past.
+        about, now = f"{about} today", dt_util.now()
+        look = read_look(self.hass, home, about, now)
+        asked = ask(about, now, bool(home.rooms_in(about)))
+        if not (look or asked):
+            return None
+        period, cut, asks = None, "", False
+        if trip := await async_find_trip(self.hass, home, mine):
+            period, cut = trip
+        if look:
+            watcher = Watcher(self.hass, home, look, about, period)
+            said = await watcher.async_answer()
+        else:
+            asked = replace(asked, period=period or asked.period)
+            said, asks = await self._async_look_back(home, asked, user_input)
+        lead = "" if trip else CANNOT_TELL
+        return " ".join(filter(None, (lead, said, cut))), asks
 
     async def _async_watch(self, home: Home, text: str, speech: str) -> str:
         """Add what the AI understood as a question about a camera, or everything."""

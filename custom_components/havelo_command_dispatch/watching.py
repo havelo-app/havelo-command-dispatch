@@ -267,11 +267,19 @@ def chosen(home: Home, text: str, action: dict[str, Any]) -> Look | None:
 class Watcher:
     """Answers one question about cameras."""
 
-    def __init__(self, hass: HomeAssistant, home: Home, look: Look, text: str) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        home: Home,
+        look: Look,
+        text: str,
+        period: Period | None = None,
+    ) -> None:
         """Keep the question, and when it is about."""
         self.hass, self.home, self.look, self.text = hass, home, look, text
         self.now = dt_util.now()
-        self.period, self.about = past_period(text, self.now)
+        said, self.about = past_period(text, self.now)
+        self.period = period or said
         self.past = bool(
             self.period or WAS.search(self.about) or HOW_OFTEN.search(self.about)
         )

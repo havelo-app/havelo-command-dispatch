@@ -65,6 +65,15 @@ CHECKS = {
         r" Someone came to the front door 4 times and was in the backyard on \w+ at"
         r" 11:00 AM\.$"
     ),
+    # Other questions about that time.
+    "did anyone come by while we were out": says("^Front Doorbell saw someone twice"),
+    "was anyone at the front door while we were out": is_said(
+        "Yes, twice, last at 3:12 PM."
+    ),
+    "did the back door open while we were out": is_said(
+        "No, the back door stayed closed while you were out."
+    ),
+    "was the kitchen light on while we were at work": says("^No.* while you were out"),
     # About one thing, or not about the home.
     "did the back door open last night": is_said("Yes, at 10:05 PM, for 1 minute."),
     "was anyone in the backyard yesterday": says("^No"),
