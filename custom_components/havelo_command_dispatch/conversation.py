@@ -34,11 +34,13 @@ from .actions import (
     settle_conflicts,
     settle_rooms,
 )
+from .cameras import PERSON
 from .const import CONF_MODEL, CONF_URL
 from .forms import (
     ALL_OF_IT,
     ALL_OF_THEM,
     CALENDAR,
+    CAMERA,
     CHAT,
     CLOCK,
     COMMANDS,
@@ -52,6 +54,7 @@ from .forms import (
     PICK,
     READING,
     ROOM,
+    SHOWS,
     SIMPLE,
     SLIGHTLY,
     SMALL_TALK,
@@ -130,6 +133,8 @@ from .readings import (
     say,
     say_each,
 )
+from .watching import CAMERA as SAYS_CAMERA
+from .watching import Watcher, chosen, kind_in, look_for, read_look
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -208,6 +213,8 @@ NONSENSE = (
 )
 NO_CALENDAR = "I can't see a calendar. Expose one to Assist in Home Assistant first."
 ONLY_READS = "I can only read the calendar, not change it."
+NO_CAMERAS = "I can't see a camera. Expose one to Assist in Home Assistant first."
+NOT_WATCHED = "I can't find a camera for that."
 NO_WEATHER = "I can't see the weather. Expose a weather entity to Assist in Home Assistant first."
 OUTDOORS = re.compile(r"\b(outside|outdoors?|out)\b", re.IGNORECASE)
 STALE_AIR = re.compile(
@@ -560,6 +567,9 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             return await self._async_each(home, parts, user_input)
         before, home.shown, home.among = home.shown, {}, {}
         try:
+            if look := read_look(self.hass, home, text, dt_util.now()):
+                watcher = Watcher(self.hass, home, look, text)
+                return await watcher.async_answer(), False
             asks_it = is_question(text) or not COMMANDS.search(text)
             inside = bool(home.rooms_in(text))
             asked = ask(text, dt_util.now(), inside) if asks_it else None
@@ -572,12 +582,20 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if not speech:
                 speech, asks = await self._async_act(home, text, user_input)
             shows = home.shown or home.among
-            if past and shows and not (home.events or _has_time(home)):
+            if home.look:
+                speech = await self._async_watch(home, text, speech)
+            elif past and shows and not (home.events or _has_time(home)):
                 speech = await async_add_time(self.hass, home, text, speech)
                 await async_draw_last(self.hass, home)
         finally:
             home.shown = before | home.shown
         return speech, asks
+
+    async def _async_watch(self, home: Home, text: str, speech: str) -> str:
+        """Add what the AI understood as a question about a camera."""
+        look, home.look = home.look, None
+        said = await Watcher(self.hass, home, look, text).async_answer()
+        return " ".join(filter(None, (speech, said)))
 
     async def _async_look_back(
         self, home: Home, asked: Asked, user_input: conversation.ConversationInput
@@ -591,6 +609,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 speech, asks = await self._async_act(home, text, user_input)
                 if asks:
                     return speech, True
+                if home.look:
+                    return await self._async_watch(home, asked.text, speech), False
             states = list((home.shown or home.among).values())
             sources = [found for s in states if (found := source_of(s))]
             if not sources and (measure := measure_of(text)):
@@ -670,6 +690,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             return " ".join(outcome.said), outcome.asks
         if asks_weather(text) and not home.has(WEATHER) and FORECAST.search(text):
             return NO_WEATHER, False
+        if SAYS_CAMERA.search(text) and SHOWS.search(text) and not home.cameras:
+            return NO_CAMERAS, False
         if changes_calendar(text):
             return ONLY_READS, False
         if asks_calendar(text):
@@ -682,6 +704,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             return " ".join(outcome.said), False
         if found := await self._async_read(home, text):
             return found, False
+        if home.look:
+            return "", False
         if CHANGES_NOTHING.search(text) and len(COMMANDS.findall(text)) < 2:
             return "Okay, I'm leaving that as it is.", False
         if waits(text) and not asks_weather(text):
@@ -695,9 +719,15 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 self.hass, home, picked, text, user_input.context, here
             )
             return " ".join(outcome.said), outcome.asks
-        for wide in (True,) if needs_wide(home, text) else (False, True):
+        sees = home.cameras and is_question(text) and kind_in(text)
+        for wide in (True,) if sees or needs_wide(home, text) else (False, True):
             actions = await self._async_fill_in(home, text, wide)
             actions = [{"what": CHAT, **action} for action in actions]
+            if looks := [action for action in actions if action["what"] == CAMERA]:
+                home.look = chosen(home, text, looks[0])
+                actions = [action for action in actions if action["what"] != CAMERA]
+                if not actions:
+                    return "" if home.look else NOT_WATCHED, False
             actions = picked + [
                 action
                 for action in actions
@@ -726,6 +756,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                     # "How full is my car" has no word that a sensor has.
                     known = owners(home, text)
                     found = "" if known else await self._async_read(home, text, True)
+                    if home.look:
+                        return "", False
                     return found or NOT_FOUND, False
             if not (STATE_WORDS.search(text) or kinds_in(text)):
                 wanted = [
@@ -820,6 +852,10 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if not is_same_kind(answer) and not (
                 len(names) == 1 and is_part(home, thing, said)
             ):
+                if home.cameras and kind_in(answer["means a"]) == PERSON:
+                    # "Did the plumber show up" is what a camera would know.
+                    home.look = look_for(home, text, PERSON)
+                    return ""
                 return NOT_FOUND if MINE.search(text) else ""
             asked = find(home, text, thing)
         if not asked:

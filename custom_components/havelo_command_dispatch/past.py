@@ -246,7 +246,7 @@ def find_change(
     return Change(first, False, start, until)
 
 
-def _look_up(
+def look_up(
     hass: HomeAssistant, state: State, on: bool, added: datetime | None
 ) -> Change:
     """Read the history of one device. Must run in the recorder's own threads."""
@@ -299,7 +299,7 @@ def _look_up(
     return Change(None, False, since)
 
 
-def _say_past(when: datetime) -> str:
+def say_when(when: datetime) -> str:
     when, now = dt_util.as_local(when), dt_util.now()
     away = (now.date() - when.date()).days
     clock = say_moment(when, when)
@@ -310,7 +310,7 @@ def _say_past(when: datetime) -> str:
     return say_moment(when, now).removeprefix("on ")
 
 
-def _say_span(since: datetime) -> str:
+def say_span(since: datetime) -> str:
     """Say how far back is known, or nothing if that is next to nothing."""
     hours = (dt_util.utcnow() - since) / timedelta(hours=1)
     if hours < 2:
@@ -377,15 +377,15 @@ def called(home: Home, state: State, text: str) -> str:
 def _say(
     home: Home, state: State, verb: Verb, on: bool, change: Change, text: str
 ) -> str:
-    known, span = called(home, state, text), _say_span(change.known_since)
+    known, span = called(home, state, text), say_span(change.known_since)
     name = known[:1].upper() + known[1:] or say_name(home, state)
     if is_on(state) == on:
         if change.when:
-            since = _say_past(change.when).removeprefix("today at ")
+            since = say_when(change.when).removeprefix("today at ")
             return f"{name} {verb.still} since {since}."
         return f"{name} {verb.still} for at least {span}." if span else ""
     if change.when:
-        when = _say_past(change.when)
+        when = say_when(change.when)
         # How long a light was off says nothing about when it went off.
         long = say_length(change.until - change.when) if on and change.until else ""
         ends = f", for {long}." if long else "."
@@ -464,7 +464,7 @@ async def _async_find(
             entry = entities.async_get(state.entity_id)
             added = entry.created_at if entry else None
             change = await recorder.async_add_executor_job(
-                _look_up, hass, state, on, added
+                look_up, hass, state, on, added
             )
             found.append((state, verb, on, change))
     except SQLAlchemyError as err:
@@ -480,7 +480,7 @@ async def _async_find(
         home.shown = {latest[0].entity_id: latest[0]}
         home.happened = (latest[0], latest[2], latest[3].when)
         return _say(home, *latest, "")
-    span = _say_span(max(one[3].known_since for one in found))
+    span = say_span(max(one[3].known_since for one in found))
     if not span or any(one[3].before for one in found):
         return TOO_LONG_AGO
     never = found[0][1].never.replace("hasn't", "has")

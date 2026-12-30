@@ -33,6 +33,7 @@ DOMS = [
     "todo",
     "weather",
     "calendar",
+    "camera",
 ]
 
 
@@ -109,7 +110,7 @@ async def async_setup(hass, config):
     hass.data["fake"] = {"all": d, "ents": {}}
     par = {}
     for e in d:
-        e["uid"] = "x-" + e["id"]
+        e.setdefault("uid", "x-" + e["id"])
     for e in d:
         m = re.match(r"(.*) Segment (\d+)$", e["name"])
         if is_seg(e) and m:
@@ -177,6 +178,15 @@ async def async_setup(hass, config):
                             name=thing,
                         ).id,
                     )
+
+        # Some rules go by the integration, and what it calls its sensors.
+        for e in d:
+            if "platform" in e:
+                R._async_update_entity(
+                    e["id"],
+                    platform=e["platform"],
+                    translation_key=e.get("translation_key"),
+                )
 
     async def reset(call):
         for x in hass.data["fake"]["ents"].values():

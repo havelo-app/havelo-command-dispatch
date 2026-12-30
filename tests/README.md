@@ -27,13 +27,14 @@ An AI server usually answers one request at a time, so don't run two of these at
 |---|---|
 | `homes/celsius` | Small, in °C, with a gate, a lock, a car, two calendars, a day-and-night forecast and British words |
 | `homes/many-sensors` | A car, phones and a watch with every sensor their integrations report, in °F and miles |
+| `homes/cameras` | Cameras as UniFi Protect, Reolink, Frigate, ONVIF and Scrypted report them, one without a person sensor, in °F |
 | `homes/history` | A week of doors, lights, temperatures and energy to ask about, in °F |
 | `homes/no-rooms` | A home where nobody has made a room yet |
 
 A home is a folder with:
 
 - `configuration.yaml`: the time zone and units
-- `devices.json`: the devices, their rooms and their states. A `history` lists earlier states with the hours since each began, or a day and time such as `1 07:42` for yesterday, and how often the connection was lost after that
+- `devices.json`: the devices, their rooms and their states. `platform`, `uid` and `translation_key` say which integration one is from, for rules that depend on it. A `history` lists earlier states with the hours since each began, or a day and time such as `1 07:42` for yesterday, and how often the connection was lost after that
 - `.txt` files with requests, one on each line, unless `checks.py` has them all
 - `chat.txt`, if it has any: general questions, where any answer will do
 - `expected.tsv` and `checks.py`, both optional. `DRAWN` in `checks.py` checks what an app gets to draw

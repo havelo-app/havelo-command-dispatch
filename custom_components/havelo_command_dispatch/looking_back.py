@@ -39,26 +39,26 @@ MOST_TIMES = 500
 MOST_NAMED = 4
 
 
-def _times(count: int) -> str:
+def say_often(count: int) -> str:
     return {1: "once", 2: "twice"}.get(count, f"{count} times")
 
 
-def _clock(when: datetime) -> str:
+def say_clock(when: datetime) -> str:
     when = dt_util.as_local(when)
     return f"{when.hour % 12 or 12}:{when.minute:02} {'AM' if when.hour < 12 else 'PM'}"
 
 
-def _moment(when: datetime, period: Period | None, now: datetime) -> str:
+def at_moment(when: datetime, period: Period | None, now: datetime) -> str:
     """Say a time, with its day if the period has several."""
     if period and not period.is_long:
-        return f"at {_clock(when)}"
-    return f"{on_day(dt_util.as_local(when), now)} at {_clock(when)}"
+        return f"at {say_clock(when)}"
+    return f"{on_day(dt_util.as_local(when), now)} at {say_clock(when)}"
 
 
 def _from_to(time: Time, period: Period, now: datetime) -> str:
-    start, end = _clock(time.start), _clock(time.end)
+    start, end = say_clock(time.start), say_clock(time.end)
     if period.is_long:
-        return f"{_moment(time.start, None, now)}"
+        return f"{at_moment(time.start, None, now)}"
     if start[-2:] == end[-2:]:
         start = start[:-3]
     return f"from {start} to {end}"
@@ -108,7 +108,7 @@ def say_times(
         at = dt_util.as_utc(period.at)
         then = next((time for time in times if time.start <= at < time.end), None)
         if not then:
-            return f"No, it {_was(other)} at {_clock(at)}."
+            return f"No, it {_was(other)} at {say_clock(at)}."
         return f"Yes, it {_was(verb)} {_from_to(then, period, now)}."
     if not times:
         if asked.says(HOW_OFTEN):
@@ -124,7 +124,7 @@ def say_times(
     if asked.says(HOW_OFTEN):
         if not began:
             return f"Not once {said}. {subject} {_was(verb)} already."
-        count = _say_count(began, period, now, "" if asked.period else f" {said}")
+        count = say_count(began, period, now, "" if asked.period else f" {said}")
         if not known:
             count = f"{name} {_did(verb)} {count[:1].lower() + count[1:]}"
         return f"{count}."
@@ -138,12 +138,12 @@ def say_times(
     first = "" if known else f"{name} {_did(verb)} "
     if asked.says(WHEN) and began:
         if len(began) > 4:
-            last = _moment(began[-1].start, period, now)
+            last = at_moment(began[-1].start, period, now)
             if period.is_long:
-                return f"{_capital(f'{first}{_times(len(began))}')}, last {last}."
-            begins = _moment(began[0].start, period, now)
-            return f"{_capital(f'{first}{_times(len(began))}')}, first {begins} and last {last}."
-        moments = _join([_moment(time.start, period, now) for time in began])
+                return f"{_capital(f'{first}{say_often(len(began))}')}, last {last}."
+            begins = at_moment(began[0].start, period, now)
+            return f"{_capital(f'{first}{say_often(len(began))}')}, first {begins} and last {last}."
+        moments = join_moments([at_moment(time.start, period, now) for time in began])
         long = f", for {say_length(began[0].length)}" if len(began) == 1 else ""
         return f"{_capital(first + moments)}{'' if began[0].ongoing else long}."
     if STATE_IS.search(asked.about) or not began:
@@ -153,16 +153,16 @@ def say_times(
     if len(began) == 1:
         time = began[0]
         long = "" if time.ongoing else f", for {say_length(time.length)}"
-        return f"Yes, {_moment(time.start, period, now)}{long}."
-    last = _moment(began[-1].start, period, now)
-    return f"Yes, {_times(len(began))}, last {last}."
+        return f"Yes, {at_moment(time.start, period, now)}{long}."
+    last = at_moment(began[-1].start, period, now)
+    return f"Yes, {say_often(len(began))}, last {last}."
 
 
-def _say_count(began: list[Time], period: Period, now: datetime, said: str) -> str:
+def say_count(began: list[Time], period: Period, now: datetime, said: str) -> str:
     """Say how many times, and on which day the most."""
-    count = _capital(_times(len(began))) + said
+    count = _capital(say_often(len(began))) + said
     if len(began) == 1:
-        return f"{count}, {_moment(began[0].start, period, now)}"
+        return f"{count}, {at_moment(began[0].start, period, now)}"
     if not period.is_long:
         return count
     days = Counter(dt_util.as_local(time.start).date() for time in began)
@@ -175,7 +175,7 @@ def _say_count(began: list[Time], period: Period, now: datetime, said: str) -> s
     return f"{count}, {most} of them {when}"
 
 
-def _join(parts: list[str]) -> str:
+def join_moments(parts: list[str]) -> str:
     """Join times, with "at" only once: "at 7:42 AM, 12:15 PM and 5:36 PM"."""
     if all(part.startswith("at ") for part in parts):
         parts = [parts[0], *(part.removeprefix("at ") for part in parts[1:])]
@@ -229,7 +229,7 @@ def say_numbers(
     start = f"{_capital(subject)} "
 
     def extreme(way: str, point: tuple[datetime, float]) -> str:
-        when = _moment(point[0], period, now)
+        when = at_moment(point[0], period, now)
         return f"{way} to {_amount(point[1], unit)}{place} {when}"
 
     if period.at:
@@ -237,7 +237,7 @@ def say_numbers(
         before = [value for when, value in found.points if when <= at]
         if not before or before[-1] is None:
             return "I don't have a reading from then."
-        return f"{start}was {_amount(before[-1], unit)}{place} at {_clock(at)}."
+        return f"{start}was {_amount(before[-1], unit)}{place} at {say_clock(at)}."
     limit = LIMIT.search(asked.about)
     if limit and asked.says(HOW_LONG):
         below = limit["how"].lower() in ("below", "under")
@@ -404,7 +404,7 @@ def _bars(hours: dict[datetime, float], period: Period) -> list[tuple[datetime, 
     return bars
 
 
-def _cut_off(period: Period, since: datetime) -> str:
+def say_cut_off(period: Period, since: datetime) -> str:
     """Say how far back the history goes, if that isn't far enough."""
     if since <= period.start + timedelta(hours=1):
         return ""
@@ -444,8 +444,8 @@ async def async_answer_times(
         found.append((state, verbs, on, *read))
     since = min(since for *_, since in found)
     if since >= period.end:
-        return _cut_off(period, since)
-    cut = _cut_off(period, since)
+        return say_cut_off(period, since)
+    cut = say_cut_off(period, since)
     if len(found) == 1:
         state, verbs, on, times, _ = found[0]
         name = say_name(home, state)
@@ -496,9 +496,11 @@ def _say_several(
         elif asked.says(STATE_IS) and len(times) == 1:
             parts.append(f"{name} {_was(verb)} {_from_to(times[0], period, now)}")
         elif len(times) == 1:
-            parts.append(f"{name} {_did(verb)} {_moment(times[0].start, period, now)}")
+            parts.append(
+                f"{name} {_did(verb)} {at_moment(times[0].start, period, now)}"
+            )
         else:
-            parts.append(f"{name} {_did(verb)} {_times(len(times))}")
+            parts.append(f"{name} {_did(verb)} {say_often(len(times))}")
     if (more := len(did) - MOST_NAMED) > 0:
         parts.append(f"{more} more did too")
     return f"{', '.join(parts[:-1])} and {parts[-1]}."
@@ -519,7 +521,7 @@ async def async_answer_number(
             return read
         hours, since = read
         if hours is None or since >= period.end:
-            return _cut_off(period, since) or NOT_KEPT
+            return say_cut_off(period, since) or NOT_KEPT
         bars = _bars(hours, period)
         home.history += [
             _drawn(
@@ -534,7 +536,7 @@ async def async_answer_number(
             )
         ]
         return _with(
-            say_total(period, source.unit, bars, name), _cut_off(period, since)
+            say_total(period, source.unit, bars, name), say_cut_off(period, since)
         )
     read = await async_read(hass, look_up_numbers, state.entity_id, source, period)
     if isinstance(read, str):
@@ -542,12 +544,12 @@ async def async_answer_number(
     points, since = read
     found = sum_up(points, dt_util.as_utc(period.end))
     if not found or since >= period.end:
-        return _cut_off(period, since) or NOT_KEPT
+        return say_cut_off(period, since) or NOT_KEPT
     said = say_numbers(asked, period, source, found, name)
     if not asked.period:
         said = f"{said.removesuffix('.')} {period.said}."
     home.history += [draw_numbers(asked, source, period, found)]
-    return _with(said, _cut_off(period, since))
+    return _with(said, say_cut_off(period, since))
 
 
 async def async_draw_last(hass: HomeAssistant, home: Home) -> None:

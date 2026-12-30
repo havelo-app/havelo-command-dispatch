@@ -143,7 +143,7 @@ class Source:
         value = state.attributes.get(self.attribute) if self.attribute else state.state
         try:
             return float(value) if value is not None else None
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
 
 

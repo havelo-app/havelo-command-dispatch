@@ -4,6 +4,7 @@ import re
 from itertools import pairwise
 from typing import Any
 
+from .cameras import SEES
 from .home import COMMON, KINDS, Device, Home, words
 from .weather import ABOUT, WHEN
 
@@ -19,6 +20,7 @@ MORE = {
 }
 WEATHER = "weather"
 CALENDAR = "calendar"
+CAMERA = "camera"
 KIND_WORDS = {
     "lights": {"light", "lamp", "chandelier", "sconce", "pendant"},
     "shades": {
@@ -161,6 +163,8 @@ WEATHER_PROMPT = """
 what can also be weather. It answers questions about outdoors: rain, snow, wind, how cold or warm it is or will be outside, and what to wear or bring. about is general for how it looks."""
 CALENDAR_PROMPT = """
 what can also be calendar. It answers questions about plans: events and appointments, what they have on, or whether they are free or busy."""
+CAMERA_PROMPT = """
+what can also be camera. It shows live video of a place they want to see, and answers who, what car or what animal is or was there. cameras: the ones that watch that place, "every camera" when they name no place, or "no such camera" when none watches it. about: person, vehicle or animal when they ask about one, otherwise live view."""
 # Quoting the person first makes a small AI far better at choosing.
 PICK_PROMPT = """only look at the listed devices. said: the exact words the person used for the device. device: the listed device those words mean, by any part of its name, or "none of these" when they mean a room, a person, another device or something else. do: what it should do. A question is always check."""
 # Asked whether a car's model is "my car", it calls it an electric vehicle and says no.
@@ -251,6 +255,20 @@ CALENDAR_EXAMPLES = (
         '{"actions":[{"what":"calendar","do":"check","when":"weekend"}]}',
     ),
 )
+CAMERA_EXAMPLES = (
+    (
+        "I want to check on the {0}",
+        '{{"actions":[{{"what":"camera","do":"check","cameras":["{0}"],"about":"live view"}}]}}',
+    ),
+    (
+        "has the mail carrier been here yet",
+        '{{"actions":[{{"what":"camera","do":"check","cameras":["every camera"],"about":"person"}}]}}',
+    ),
+    (
+        "did a van stop by the igloo",
+        '{{"actions":[{{"what":"camera","do":"check","cameras":["no such camera"],"about":"vehicle"}}]}}',
+    ),
+)
 WHICH_EXAMPLES = (
     (
         '"it is late so put the fern lamp out and shut the den", turn off: '
@@ -334,6 +352,11 @@ ALL_OF_THEM = "all of them"
 NONE_OF_THESE = "none of these"
 NO_ROOM = "no such room"
 FITS = "can do it"
+EVERY_CAMERA, NO_CAMERA, LIVE = "every camera", "no such camera", "live view"
+SHOWS = re.compile(
+    r"\b(show|see|look\w*|view|watch|peek|pull up|(going|happening) (on|in|at|out))\b",
+    re.IGNORECASE,
+)
 
 
 UP = {"up", "raise", "warmer", "hotter", "higher", "increase", "louder", "crank"}
@@ -790,7 +813,7 @@ def names_unknown(home: Home, text: str) -> bool:
         return False
     known = set(COMMON).union(*KIND_WORDS.values(), *MEANS.values())
     known |= {word for room in home.rooms for word in home.room_words(room)}
-    for device in (*home.devices, *home.others, *home.readings):
+    for device in (*home.devices, *home.others, *home.readings, *home.cameras):
         known.update(words(" ".join((device.name, *device.aliases))))
     return any(
         word not in known
@@ -848,6 +871,11 @@ def may_ask_calendar(home: Home, text: str) -> bool:
     )
 
 
+def may_ask_camera(home: Home, text: str) -> bool:
+    """Whether this could be about what a camera sees: "is the plumber here yet?"."""
+    return bool(home.cameras and not (kinds_in(text) or changes_calendar(text)))
+
+
 def waits_on_weather(text: str) -> bool:
     """Whether something should only happen in some weather."""
     return bool(
@@ -868,6 +896,8 @@ def needs_wide(home: Home, text: str) -> bool:
         return True
     if may_ask_calendar(home, text) and AHEAD.search(text):
         return True
+    if may_ask_camera(home, text) and SHOWS.search(text):
+        return True
     return bool(kinds_in(text) & set(MORE.values())) or bool(
         QUESTION.search(text) and READING.search(text) and not kinds_in(text)
     )
@@ -882,10 +912,15 @@ def opening(home: Home) -> list[dict[str, str]]:
             WIDE,
             WIDE_PROMPT
             + (WEATHER_PROMPT if weather else "")
-            + (CALENDAR_PROMPT if home.calendars else ""),
+            + (CALENDAR_PROMPT if home.calendars else "")
+            + (CAMERA_PROMPT if home.cameras else ""),
             WIDE_EXAMPLES
             + (WEATHER_EXAMPLES if weather else ())
-            + (CALENDAR_EXAMPLES if home.calendars else ()),
+            + (CALENDAR_EXAMPLES if home.calendars else ())
+            + tuple(
+                (said.format(home.cameras[0].name), reply.format(home.cameras[0].name))
+                for said, reply in (CAMERA_EXAMPLES if home.cameras else ())
+            ),
         ),
         (PICK, PICK_PROMPT, PICK_EXAMPLES),
         *([(THING, THING_PROMPT, THING_EXAMPLES)] if home.readings else []),
@@ -1158,6 +1193,21 @@ def schema(home: Home, text: str, wide: bool) -> dict[str, Any]:
         )
     if wide and may_ask_calendar(home, text):
         form([CALENDAR], ["check"], {"when": _choice(*WHEN)}, required=("when",))
+    if wide and may_ask_camera(home, text):
+        names = [camera.name for camera in home.cameras]
+        some = {"type": "array", "items": _choice(*dict.fromkeys(names))}
+        none = {"type": "array", "items": _choice(EVERY_CAMERA, NO_CAMERA)}
+        limits = {"minItems": 1, "maxItems": min(len(names), 4)}
+        cameras = {
+            "anyOf": [{**some, **limits}, {**none, "minItems": 1, "maxItems": 1}]
+        }
+        about = _choice(LIVE, *SEES)
+        form(
+            [CAMERA],
+            ["check"],
+            {"cameras": cameras, "about": about},
+            required=("cameras", "about"),
+        )
     if wide:
         form([CHAT], ["answer", "not possible"], {})
     else:

@@ -15,6 +15,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.group import get_group_entities
 
+from .cameras import Camera, Look, async_read_cameras
+
 KINDS = {"light": "lights", "cover": "shades", "fan": "fans", "switch": "switches"}
 # Doors that let someone in are never moved by a guess.
 DOORS = {"door", "garage", "gate"}
@@ -114,9 +116,11 @@ class Home:
         readings: list[Reading],
         calendars: list[Device],
         celsius: bool = False,
+        cameras: list[Camera] | None = None,
     ) -> None:
         """Keep the devices and the rooms they are in."""
         self.celsius = celsius
+        self.cameras = cameras or []
         self._doors = doors
         self.readings = readings
         self.calendars = calendars
@@ -132,6 +136,8 @@ class Home:
         self.unchanged: dict[str, State] = {}
         self.choices: list[str] = []
         self.events: list[dict[str, Any]] = []
+        # What the AI made of a question about cameras.
+        self.look: Look | None = None
         # What an app needs to draw what the answer says about the past.
         self.history: list[dict[str, Any]] = []
         # What last happened, which way it went and when.
@@ -205,6 +211,7 @@ class Home:
             readings,
             calendars,
             hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS,
+            async_read_cameras(hass),
         )
 
     def show(self, states: Iterable[State], among: Iterable[State] = ()) -> None:

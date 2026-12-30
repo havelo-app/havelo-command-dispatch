@@ -16,7 +16,7 @@
 
 Lights, shades, fans, switches, thermostats, humidifiers, TVs, speakers, vacuums, scenes and lists.
 
-It also answers questions about them, any sensor you expose, your calendars and the weather. It can tell you if a door is open, but never moves doors, gates or locks. It reads calendars, but doesn't add or change events.
+It also answers questions about them, any sensor you expose, your cameras, your calendars and the weather. It can tell you if a door is open, but never moves doors, gates or locks. It reads calendars, but doesn't add or change events.
 
 ## Install
 
@@ -60,6 +60,8 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **How often did the front door open this past week** | Counts them, and says which day had the most |
 | **How cold did the nursery get last night** | Says the lowest temperature, and when |
 | **How much energy did the dryer use this week** | Adds it up, and says if one day stands out |
+| **Was anyone in the backyard today** | Says how often the camera saw someone, and when |
+| **Show me the backyard** | Shows the camera, in Havelo |
 | **Am I free tomorrow afternoon** | Lists what's on your calendars then |
 | **Set the thermostat to 72** | Asks which one, if there are several |
 
@@ -90,7 +92,9 @@ These are in Home Assistant.
 | Aliases | Other names for a device or room |
 | Area temperature sensor | The one it reads when a room has several, chosen in **Settings → Areas** |
 
-Home Assistant doesn't expose calendars, weather services and many sensors by default. Expose the ones you want to ask about.
+Home Assistant doesn't expose calendars, cameras, weather services and many sensors by default. Expose the ones you want to ask about.
+
+For a camera, expose its person, vehicle and animal sensors too. Cameras from UniFi Protect, Reolink, Frigate and ONVIF have these if they can tell people, vehicles or animals apart.
 
 Questions about the past go back as far as Home Assistant's history, which is 10 days unless you change it. Energy, gas and water go back further, because Home Assistant keeps those totals.
 
