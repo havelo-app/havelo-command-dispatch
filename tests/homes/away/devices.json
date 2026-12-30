@@ -1,0 +1,10 @@
+[
+{"id": "person.alex", "domain": "person", "name": "Alex", "area": null, "state": "Work", "x": true, "attrs": {}, "seg": false, "history": [["home", 200], ["not_home", 4], ["Work", 3.5]]},
+{"id": "person.sam", "domain": "person", "name": "Sam", "area": null, "state": "not_home", "x": true, "attrs": {}, "seg": false, "history": [["home", 200], ["not_home", 50], ["home", 45], ["not_home", 3]]},
+{"id": "camera.front_doorbell", "domain": "camera", "name": "Front Doorbell High resolution channel", "area": "Porch", "state": "idle", "x": true, "attrs": {}, "seg": false, "uid": "0C11AA22BB33_0", "device": "Front Doorbell", "platform": "unifiprotect"},
+{"id": "binary_sensor.front_doorbell_person", "domain": "binary_sensor", "name": "Front Doorbell Person detected", "area": "Porch", "state": "off", "x": true, "attrs": {}, "seg": false, "uid": "0C11AA22BB33_smart_obj_person", "device": "Front Doorbell", "platform": "unifiprotect", "history": [["off", 200], ["on", 3.5], ["off", 3.48], ["on", 2.5], ["off", 2.48], ["on", 2], ["off", 1.98], ["on", 0.5], ["off", 0.48]]},
+{"id": "cover.garage_door", "domain": "cover", "name": "Garage Door", "area": "Garage", "state": "closed", "x": true, "attrs": {"device_class": "garage"}, "seg": false, "history": [["closed", 200], ["open", 3.1], ["closed", 3.05], ["open", 2.2], ["closed", 2.1], ["open", 1.2], ["closed", 1.1]]},
+{"id": "binary_sensor.back_door", "domain": "binary_sensor", "name": "Back Door", "area": "Kitchen", "state": "on", "x": true, "attrs": {"device_class": "door"}, "seg": false, "history": [["off", 200], ["on", 1]]},
+{"id": "lock.front_door", "domain": "lock", "name": "Front Door Lock", "area": "Hall", "state": "locked", "x": true, "attrs": {}, "seg": false, "history": [["locked", 200]]},
+{"id": "light.kitchen", "domain": "light", "name": "Kitchen Light", "area": "Kitchen", "state": "off", "x": true, "attrs": {}, "seg": false}
+]

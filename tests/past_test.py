@@ -10,10 +10,15 @@ from homeassistant.core import State
 from homeassistant.util import dt as dt_util
 
 sys.path.insert(0, "/config")
+from custom_components.havelo_command_dispatch.happened import (  # noqa: E402
+    find_trip,
+    without_trip,
+)
 from custom_components.havelo_command_dispatch.looking_back import (  # noqa: E402
     sum_up,
 )
 from custom_components.havelo_command_dispatch.over_time import (  # noqa: E402
+    Time,
     ask,
     find_times,
 )
@@ -178,6 +183,42 @@ for name, (rows, restarts, count, hours) in TIMES.items():
     if not good:
         print("FAIL", name, "|", len(found), "times,", total, "hours")
 
+# When each person was away, in hours ago, and the last time that nobody was home.
+TRIPS = {
+    "both out": ([[(9, 1)], [(8, 2)]], (8, 2)),
+    "one of them stayed": ([[(9, 1)], []], None),
+    "out twice": ([[(30, 20), (9, 5)], [(29, 21), (8, 4)]], (8, 5)),
+    "one after the other": ([[(9, 6)], [(6, 2)]], None),
+    "still out": ([[(9, 0)], [(3, 0)]], (3, 0)),
+    "a phone that was home for a minute": ([[(9, 5), (4.98, 2)]], (9, 2)),
+    "a phone that was away for a minute": ([[(9, 5), (1, 0.98)]], (9, 5)),
+}
+for name, (away, wanted) in TRIPS.items():
+    found = find_trip([[Time(ago(a), ago(b)) for a, b in own] for own in away])
+    right += (good := found == (wanted and tuple(map(ago, wanted))))
+    if not good:
+        print("FAIL", name, "|", found)
+# What is left of a question about a trip, and whether it is about one's own.
+WHILE_OUT = {
+    "did anyone come by while we were out": ("did anyone come by", False),
+    "did anyone come by while I was at work": ("did anyone come by", True),
+    "did anyone come by while I'm away": ("did anyone come by", True),
+    "what happened since we left for work": ("what happened", False),
+    "what happened while nobody was home": ("what happened", False),
+    "what happened while we weren't home": ("what happened", False),
+    "while we were gone did the gate open": ("did the gate open", False),
+    "was it quiet while we were at my sister's": ("was it quiet", False),
+    # About being back, or someone else.
+    "what happened since I got home": ("", False),
+    "what happened while the kids were home": ("", False),
+    "what happened while we were watching the movie": ("", False),
+    "did the gate open when I turned the light on": ("", False),
+}
+for text, wanted in WHILE_OUT.items():
+    right += (good := without_trip(text) == wanted)
+    if not good:
+        print("FAIL", text, "|", without_trip(text))
+
 # An hour at 60 and three at 80 are 75 on average, however often each was stored.
 points = [(ago(4), 60.0), (ago(3), 80.0), (ago(1), 80.0), (ago(0.5), 80.0)]
 right += (good := round(sum_up(points, NOW).average) == 75)
@@ -263,6 +304,7 @@ for text, wanted, now in QUESTIONS:
     right += (good := got == wanted and whole)
     if not good:
         print("FAIL", text, "|", got, "not", wanted, "|", asked and asked.about)
-total = len(CASES) + len(TEXTS) + len(WANTED) + len(TIMES) + 1 + len(QUESTIONS)
+tables = (CASES, TEXTS, WANTED, TIMES, TRIPS, WHILE_OUT, QUESTIONS)
+total = sum(map(len, tables)) + 1
 print(f"=== {right} of {total} about the past")
 sys.exit(right != total)

@@ -106,6 +106,7 @@ async def async_setup(hass, config):
             pathlib.Path("/config/devices.json").read_text
         )
     )
+    people = [e for e in d if e["domain"] in ("person", "alarm_control_panel")]
     d = [e for e in d if e["domain"] in DOMS]
     hass.data["fake"] = {"all": d, "ents": {}}
     par = {}
@@ -141,7 +142,20 @@ async def async_setup(hass, config):
     for dom in DOMS:
         hass.async_create_task(async_load_platform(hass, dom, "mqtt", {}, config))
 
+    async def add_people(people):
+        """Store people and alarm panels, which are only ever looked at."""
+        users = await hass.auth.async_get_users()
+        for e in people:
+            about = {"friendly_name": e["name"], **e["attrs"]}
+            if e.get("asks"):
+                about["user_id"] = next(u.id for u in users if u.is_owner)
+            for state, then, *_ in past(e):
+                hass.states.async_set(e["id"], state, about, timestamp=then)
+            hass.states.async_set(e["id"], e["state"], about)
+            async_expose_entity(hass, "conversation", e["id"], not e.get("hide"))
+
     async def finish(call):
+        await add_people(people)
         A = ar.async_get(hass)
         R = er.async_get(hass)
         for e in d:
@@ -153,7 +167,7 @@ async def async_setup(hass, config):
         # Home Assistant looks for its oldest state before these were there.
         from homeassistant.helpers.recorder import get_instance
 
-        began = [then for e in d for _, then, *_ in past(e)]
+        began = [then for e in (*d, *people) for _, then, *_ in past(e)]
         if began:
             get_instance(hass).states_manager._oldest_ts = min(began)
         for e in d:

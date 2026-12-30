@@ -5,7 +5,7 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.const import ATTR_ENTITY_ID, UnitOfTemperature
@@ -17,9 +17,15 @@ from homeassistant.helpers.group import get_group_entities
 
 from .cameras import Camera, Look, async_read_cameras
 
+if TYPE_CHECKING:
+    from .happened import Missed
+
 KINDS = {"light": "lights", "cover": "shades", "fan": "fans", "switch": "switches"}
 # Doors that let someone in are never moved by a guess.
 DOORS = {"door", "garage", "gate"}
+# Binary sensors of anything that opens, and of what should wake everyone up.
+OPENINGS = {"door", "garage_door", "window", "opening"}
+ALARMS = {"smoke", "gas", "carbon_monoxide", "moisture"}
 OTHER_KINDS = (
     *("climate", "humidifier", "media_player", "vacuum", "scene", "todo"),
     "weather",
@@ -138,8 +144,14 @@ class Home:
         self.events: list[dict[str, Any]] = []
         # What the AI made of a question about cameras.
         self.look: Look | None = None
+        # And of one about all that happened.
+        self.missed: Missed | None = None
+        # The user who asks, if Home Assistant knows.
+        self.asker: str | None = None
         # What an app needs to draw what the answer says about the past.
         self.history: list[dict[str, Any]] = []
+        # The same for what happened in the whole home.
+        self.activity: dict[str, Any] = {}
         # What last happened, which way it went and when.
         self.happened: tuple[State, bool, datetime | None] | None = None
 
@@ -277,6 +289,12 @@ class Home:
     def locks(self) -> list[Device]:
         """Every lock. They can be asked about, but not moved."""
         return [door for door in self._doors if door.domain == "lock"]
+
+    @property
+    def keeps_watch(self) -> bool:
+        """Whether anything here can tell what happened: a door, an alarm, a camera."""
+        kinds = {reading.kind for reading in self.readings}
+        return bool(self._doors or self.cameras or kinds & (OPENINGS | ALARMS))
 
     def names_door(self, text: str) -> bool:
         """Whether the person named a door, gate or lock."""

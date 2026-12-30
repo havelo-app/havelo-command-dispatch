@@ -353,6 +353,8 @@ async def check():
             good = bool(test(changed, said)) and not home.unlisted
             if drawn := getattr(checks, "DRAWN", {}).get(text):
                 good = good and drawn(home.extra.get("history") or [])
+            if drawn := getattr(checks, "ACTIVITY", {}).get(text):
+                good = good and drawn(home.extra)
             right += good
             print("PASS" if good else "FAIL", " / ".join(turns), "|", said, flush=True)
     print(f"=== {right} of {len(checks.CHECKS)} checks", flush=True)

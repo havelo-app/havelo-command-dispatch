@@ -21,6 +21,7 @@ MORE = {
 WEATHER = "weather"
 CALENDAR = "calendar"
 CAMERA = "camera"
+ACTIVITY = "activity"
 KIND_WORDS = {
     "lights": {"light", "lamp", "chandelier", "sconce", "pendant"},
     "shades": {
@@ -165,6 +166,8 @@ CALENDAR_PROMPT = """
 what can also be calendar. It answers questions about plans: events and appointments, what they have on, or whether they are free or busy."""
 CAMERA_PROMPT = """
 what can also be camera. It shows live video of a place they want to see, and answers who, what car or what animal is or was there. cameras: the ones that watch that place, "every camera" when they name no place, or "no such camera" when none watches it. about: person, vehicle or animal when they ask about one, otherwise live view."""
+ACTIVITY_PROMPT = """
+what can also be activity. It sums up how things went at home, only when they ask in general and name no visitor, car, animal, door or device. when: while away, overnight, today, yesterday or this week."""
 # Quoting the person first makes a small AI far better at choosing.
 PICK_PROMPT = """only look at the listed devices. said: the exact words the person used for the device. device: the listed device those words mean, by any part of its name, or "none of these" when they mean a room, a person, another device or something else. do: what it should do. A question is always check."""
 # Asked whether a car's model is "my car", it calls it an electric vehicle and says no.
@@ -269,6 +272,16 @@ CAMERA_EXAMPLES = (
         '{{"actions":[{{"what":"camera","do":"check","cameras":["no such camera"],"about":"vehicle"}}]}}',
     ),
 )
+ACTIVITY_EXAMPLES = (
+    (
+        "how were things here while we were on our hike",
+        '{"actions":[{"what":"activity","do":"check","when":"while away"}]}',
+    ),
+    (
+        "was it a quiet night",
+        '{"actions":[{"what":"activity","do":"check","when":"overnight"}]}',
+    ),
+)
 WHICH_EXAMPLES = (
     (
         '"it is late so put the fern lamp out and shut the den", turn off: '
@@ -353,6 +366,9 @@ NONE_OF_THESE = "none of these"
 NO_ROOM = "no such room"
 FITS = "can do it"
 EVERY_CAMERA, NO_CAMERA, LIVE = "every camera", "no such camera", "live view"
+# When something happened, for the AI to choose from.
+WHILE_AWAY, OVERNIGHT = "while away", "overnight"
+SPANS = (WHILE_AWAY, OVERNIGHT, "today", "yesterday", "this week")
 SHOWS = re.compile(
     r"\b(show|see|look\w*|view|watch|peek|pull up|(going|happening) (on|in|at|out))\b",
     re.IGNORECASE,
@@ -409,6 +425,14 @@ CHANGES_PLANS = re.compile(
 AHEAD = re.compile(
     r"\b(tonight|overnight|tomorrow|weekend|week|(mon|tues|wednes|thurs|fri|satur|sun)day"
     r"|this (morning|afternoon|evening)|later|will|won['’]?t|going to|gonna)\b|['’]ll\b",
+    re.IGNORECASE,
+)
+
+# "Overnight" and "this morning" can be behind or ahead.
+LOOKS_BACK = re.compile(
+    r"^(?!.*\b(tomorrow|tonight|later|next|will|won['’]?t|going to|gonna)\b)"
+    r".*\b(was|were|did|been|went|came|happen\w*|miss(ed)?|while|since|last|yesterday"
+    r"|overnight|earlier|recap|summary)\b",
     re.IGNORECASE,
 )
 
@@ -876,6 +900,16 @@ def may_ask_camera(home: Home, text: str) -> bool:
     return bool(home.cameras and not (kinds_in(text) or changes_calendar(text)))
 
 
+def may_ask_activity(home: Home, text: str) -> bool:
+    """Whether this could be about all that happened: "was it quiet last night?"."""
+    return bool(
+        home.keeps_watch
+        and LOOKS_BACK.search(text)
+        and not (kinds_in(text) or VERB.search(text) or KNOWLEDGE.search(text))
+        and not (READING.search(text) or MOVES_DOOR.search(text))
+    )
+
+
 def waits_on_weather(text: str) -> bool:
     """Whether something should only happen in some weather."""
     return bool(
@@ -913,10 +947,12 @@ def opening(home: Home) -> list[dict[str, str]]:
             WIDE_PROMPT
             + (WEATHER_PROMPT if weather else "")
             + (CALENDAR_PROMPT if home.calendars else "")
+            + (ACTIVITY_PROMPT if home.keeps_watch else "")
             + (CAMERA_PROMPT if home.cameras else ""),
             WIDE_EXAMPLES
             + (WEATHER_EXAMPLES if weather else ())
             + (CALENDAR_EXAMPLES if home.calendars else ())
+            + (ACTIVITY_EXAMPLES if home.keeps_watch else ())
             + tuple(
                 (said.format(home.cameras[0].name), reply.format(home.cameras[0].name))
                 for said, reply in (CAMERA_EXAMPLES if home.cameras else ())
@@ -1208,6 +1244,8 @@ def schema(home: Home, text: str, wide: bool) -> dict[str, Any]:
             {"cameras": cameras, "about": about},
             required=("cameras", "about"),
         )
+    if wide and may_ask_activity(home, text):
+        form([ACTIVITY], ["check"], {"when": _choice(*SPANS)}, required=("when",))
     if wide:
         form([CHAT], ["answer", "not possible"], {})
     else:

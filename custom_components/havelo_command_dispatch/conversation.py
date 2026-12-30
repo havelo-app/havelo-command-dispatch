@@ -37,6 +37,7 @@ from .actions import (
 from .cameras import PERSON
 from .const import CONF_MODEL, CONF_URL
 from .forms import (
+    ACTIVITY,
     ALL_OF_IT,
     ALL_OF_THEM,
     CALENDAR,
@@ -96,6 +97,12 @@ from .forms import (
     waits,
     waits_on_weather,
     which_schema,
+)
+from .happened import (
+    HAPPENED,
+    Teller,
+    guess_missed,
+    read_missed,
 )
 from .home import COMMON, KINDS, Device, Home, words
 from .looking_back import async_answer_number, async_answer_times, async_draw_last
@@ -445,6 +452,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         """Answer one request."""
         waiting = self._waiting.pop(chat_log.conversation_id, None)
         home = Home.async_read(self.hass)
+        home.asker = user_input.context.user_id
         heard = tidy(user_input.text)
         resumes = _resumes_media(heard)
         # Home Assistant would open a door that is called by its full name.
@@ -542,6 +550,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             extra["events"] = home.events
         if home.history:
             extra["history"] = home.history
+        if home.activity:
+            extra["activity"] = home.activity
         response.async_set_speech(speech, extra_data=extra or None)
         # Not async_set_states: Home Assistant can answer that with only a beep.
         response.async_set_results(
@@ -567,14 +577,18 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             parts = questions(text, dt_util.now())
         if len(parts) > 1:
             return await self._async_each(home, parts, user_input)
-        before, home.shown, home.among = home.shown, {}, {}
+        now, before = dt_util.now(), home.shown
+        home.shown, home.among = {}, {}
         try:
-            if look := read_look(self.hass, home, text, dt_util.now()):
+            if missed := read_missed(home, text, now):
+                teller = Teller(self.hass, home, missed, text)
+                return await teller.async_answer(), False
+            if look := read_look(self.hass, home, text, now):
                 watcher = Watcher(self.hass, home, look, text)
                 return await watcher.async_answer(), False
             asks_it = is_question(text) or not COMMANDS.search(text)
             inside = bool(home.rooms_in(text))
-            asked = ask(text, dt_util.now(), inside) if asks_it else None
+            asked = ask(text, now, inside) if asks_it else None
             if asked and not asks_calendar(text):
                 return await self._async_look_back(home, asked, user_input)
             past = asks_it and asks_past(text)
@@ -584,7 +598,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if not speech:
                 speech, asks = await self._async_act(home, text, user_input)
             shows = home.shown or home.among
-            if home.look:
+            if home.look or home.missed:
                 speech = await self._async_watch(home, text, speech)
             elif past and shows and not (home.events or _has_time(home)):
                 speech = await async_add_time(self.hass, home, text, speech)
@@ -594,9 +608,13 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         return speech, asks
 
     async def _async_watch(self, home: Home, text: str, speech: str) -> str:
-        """Add what the AI understood as a question about a camera."""
-        look, home.look = home.look, None
-        said = await Watcher(self.hass, home, look, text).async_answer()
+        """Add what the AI understood as a question about a camera, or everything."""
+        look, missed = home.look, home.missed
+        home.look = home.missed = None
+        if missed:
+            said = await Teller(self.hass, home, missed, text).async_answer()
+        else:
+            said = await Watcher(self.hass, home, look, text).async_answer()
         return " ".join(filter(None, (speech, said)))
 
     async def _async_look_back(
@@ -611,7 +629,9 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 speech, asks = await self._async_act(home, text, user_input)
                 if asks:
                     return speech, True
-                if home.look:
+                if home.missed:
+                    home.missed = replace(home.missed, period=asked.period)
+                if home.look or home.missed:
                     return await self._async_watch(home, asked.text, speech), False
             states = list((home.shown or home.among).values())
             sources = [found for s in states if (found := source_of(s))]
@@ -731,6 +751,10 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         for wide in (True,) if sees or needs_wide(home, text) else (False, True):
             actions = await self._async_fill_in(home, text, wide)
             actions = [{"what": CHAT, **action} for action in actions]
+            if found := [a for a in actions if a["what"] == ACTIVITY]:
+                now, when = dt_util.now(), found[0]["when"]
+                home.missed = guess_missed(home, text, now, when)
+                return "", False
             if looks := [action for action in actions if action["what"] == CAMERA]:
                 home.look = chosen(home, text, looks[0])
                 actions = [action for action in actions if action["what"] != CAMERA]
@@ -1246,7 +1270,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         if asks_weather(text) or asks_calendar(text) or changes_calendar(text):
             return False
         if is_question(text):
-            if asks_past(text) or find(home, text):
+            if asks_past(text) or HAPPENED.search(text) or find(home, text):
                 return False
             if CLOCK.search(text) or home.named(text):
                 return True

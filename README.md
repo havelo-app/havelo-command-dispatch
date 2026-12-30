@@ -61,6 +61,7 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **How cold did the nursery get last night** | Says the lowest temperature, and when |
 | **How much energy did the dryer use this week** | Adds it up, and says if one day stands out |
 | **Was anyone in the backyard today** | Says how often the camera saw someone, and when |
+| **What happened while we were out** | Says who came by, what was open and if an alarm went off |
 | **Show me the backyard** | Shows the camera, in Havelo |
 | **Am I free tomorrow afternoon** | Lists what's on your calendars then |
 | **Set the thermostat to 72** | Asks which one, if there are several |
@@ -92,9 +93,11 @@ These are in Home Assistant.
 | Aliases | Other names for a device or room |
 | Area temperature sensor | The one it reads when a room has several, chosen in **Settings → Areas** |
 
-Home Assistant doesn't expose calendars, cameras, weather services and many sensors by default. Expose the ones you want to ask about.
+Home Assistant doesn't expose calendars, cameras, people, weather services and many sensors by default. Expose the ones you want to ask about.
 
 For a camera, expose its person, vehicle and animal sensors too. Cameras from UniFi Protect, Reolink, Frigate and ONVIF have these if they can tell people, vehicles or animals apart.
+
+“What happened” covers the doors, windows, locks, cameras, alarms and people you expose. “While we were out” is the last time nobody was home, going by the people in Home Assistant, so it doesn't know about guests.
 
 Questions about the past go back as far as Home Assistant's history, which is 10 days unless you change it. Energy, gas and water go back further, because Home Assistant keeps those totals.
 
