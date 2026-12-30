@@ -3,6 +3,7 @@
 Needs no AI. Run it inside the test home: bench.py past
 """
 
+import re
 import sys
 from datetime import datetime, timedelta
 
@@ -243,6 +244,21 @@ DATES = {
     "did the gate open on the fifth of december": ("05 00:00", "06 00:00"),
     "did the gate open on december 5": ("05 00:00", "06 00:00"),
     "how long was the gate open since sunday": ("27 00:00", "29 14:30"),
+    "did the gate open since noon": ("29 12:00", "29 14:30"),
+    "did the gate open two nights ago": ("27 20:00", "28 08:00"),
+    "did the gate open the night before last": ("27 20:00", "28 08:00"),
+    "did the gate open the weekend before last": ("19 00:00", "21 00:00"),
+    "did the gate open a week ago sunday": ("20 00:00", "21 00:00"),
+    "did the gate open two saturdays ago": ("19 00:00", "20 00:00"),
+    "did the gate open ten days ago": ("19 00:00", "20 00:00"),
+    "did the gate open in the last ten minutes": ("29 14:20", "29 14:30"),
+    "did the gate open in the last half hour": ("29 14:00", "29 14:30"),
+    "did the gate open an hour ago": ("29 00:00", "29 14:30"),
+    "did the gate open on the 27th": ("27 00:00", "28 00:00"),
+    "did the gate open on christmas": ("25 00:00", "26 00:00"),
+    # A floor and the lights on a tree are no dates.
+    "were the lights on the 2nd floor on": None,
+    "did the christmas lights turn on": None,
     "did the gate open after 10 pm last night": ("28 22:00", "29 08:00"),
     "did the gate open between 2 and 4 pm yesterday": ("28 14:00", "28 16:00"),
     "was the gate open at 3 am": ("29 00:00", "29 14:30"),
@@ -299,7 +315,7 @@ for text, wanted, now in QUESTIONS:
         word in asked.about
         for word in text.split()
         if word in ("open", "on", "lights")
-        if not (word == "on" and "day" in text or "december" in text)
+        if not (word == "on" and re.search("day|december|christmas$|27th", text))
     )
     right += (good := got == wanted and whole)
     if not good:

@@ -16,7 +16,6 @@ from .looking_back import (
     at_moment,
     draw_times,
     join_moments,
-    say_clock,
     say_count,
     say_cut_off,
     say_often,
@@ -32,7 +31,7 @@ from .over_time import (
     async_read_times,
 )
 from .past import Change, Verb, is_on, look_up, say_span, say_when
-from .periods import Period, day_of, past_period, say_length
+from .periods import Period, around, day_of, past_period, say_length
 
 CAMERA_WORDS = "camera cam video feed footage livestream stream"
 CAMERA = re.compile(
@@ -79,8 +78,6 @@ PLAIN = set(
 SAME = {"doorbell": "door", "bell": "", **dict.fromkeys(words(CAMERA_WORDS), "")}
 SEEN = (Verb("", "", "has been there"), Verb("", "", "hasn't been there"))
 MOST_SHOWN = 4
-# People say "at 3" about anything close to it.
-ABOUT_THEN = timedelta(minutes=30)
 
 
 @dataclass(frozen=True)
@@ -569,14 +566,6 @@ class Watcher:
             name = self._camera(cameras[0]) if one else "the cameras"
             said = f"{lead}{name} didn't see {self.form.seen} {period.said}."
         return said[:1].upper() + said[1:]
-
-
-def around(period: Period, now: datetime) -> Period:
-    """Return the time around a moment, if they asked about one."""
-    if not period.at:
-        return period
-    start, end = period.at - ABOUT_THEN, period.at + ABOUT_THEN
-    return Period(start, min(end, now), f"around {say_clock(period.at)}", period.label)
 
 
 def together(times: list[Time]) -> list[Time]:

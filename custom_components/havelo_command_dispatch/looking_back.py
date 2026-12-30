@@ -31,7 +31,16 @@ from .over_time import (
     look_up_totals,
 )
 from .past import NOT_KEPT, Verb, called, say_name, states_of, verbs_of, wants_on
-from .periods import Period, day_of, on_day, past_period, say_date, say_length
+from .periods import (
+    Period,
+    around,
+    day_of,
+    on_day,
+    past_period,
+    say_clock,
+    say_date,
+    say_length,
+)
 
 COUNTED = "no one two three four five six seven eight nine ten".split()
 MOST_POINTS = 200
@@ -41,11 +50,6 @@ MOST_NAMED = 4
 
 def say_often(count: int) -> str:
     return {1: "once", 2: "twice"}.get(count, f"{count} times")
-
-
-def say_clock(when: datetime) -> str:
-    when = dt_util.as_local(when)
-    return f"{when.hour % 12 or 12}:{when.minute:02} {'AM' if when.hour < 12 else 'PM'}"
 
 
 def at_moment(when: datetime, period: Period | None, now: datetime) -> str:
@@ -433,6 +437,9 @@ async def async_answer_times(
     period = asked.period or replace(
         past_period("past week", now)[0], said="in the past week"
     )
+    if not asked.says(STATE_IS):
+        # "Did it open at 3" is about around then, "was it open at 3" isn't.
+        period = around(period, now)
     if not asked.period and asked.says(HOW_LONG):
         # "How long was it open" is about the last time.
         return ""

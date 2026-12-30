@@ -21,14 +21,13 @@ from .looking_back import at_moment, draw_times, say_cut_off, say_did, say_often
 from .others import join
 from .over_time import DEAD, IS_OVER, Time, Watched, async_read, look_up_every
 from .past import NOT_KEPT, SWITCHED, Verb, is_on, say_name, verbs_of
-from .periods import DAWN, Period, past_period, say_length
+from .periods import DAWN, Period, around, past_period, say_length
 from .watching import (
     CAMERA_WORDS,
     IF_SO,
     KINDS,
     SEEN,
     Watcher,
-    around,
     named,
     together,
 )
