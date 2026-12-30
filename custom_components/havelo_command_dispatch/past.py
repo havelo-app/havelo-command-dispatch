@@ -87,6 +87,12 @@ class Verb:
     never: str
     still: str
 
+    @property
+    def way(self) -> str:
+        """How it is then: "open", "not running", "no motion"."""
+        way = self.still.replace("hasn't seen", "no").replace("hasn't been", "not")
+        return way.removeprefix("has been ")
+
 
 ON = Verb("last turned on", "hasn't turned on", "has been on")
 SWITCHED = (ON, Verb("last turned off", "hasn't turned off", "has been off"))
@@ -175,6 +181,13 @@ def is_on(state: State) -> bool | None:
     if state.state in STARTED:
         return True
     return False if state.state in ENDED else None
+
+
+def states_of(state: State, on: bool) -> list[str]:
+    """Return what Home Assistant calls being that way."""
+    if not on:
+        return sorted(ENDED)
+    return sorted(STARTED | PLAYING if state.domain == "media_player" else STARTED)
 
 
 def verbs_of(state: State) -> tuple[Verb, Verb] | None:
@@ -458,10 +471,14 @@ async def _async_find(
         _LOGGER.warning("The history couldn't be read: %s", err)
         return NOT_READ
     if len(found) == 1:
-        return _say(home, *found[0], text) or TOO_LONG_AGO
+        state, _, on, change = found[0]
+        if said := _say(home, *found[0], text):
+            home.happened = (state, on, change.when)
+        return said or TOO_LONG_AGO
     if happened := [one for one in found if one[3].when]:
         latest = max(happened, key=lambda one: one[3].when)
         home.shown = {latest[0].entity_id: latest[0]}
+        home.happened = (latest[0], latest[2], latest[3].when)
         return _say(home, *latest, "")
     span = _say_span(max(one[3].known_since for one in found))
     if not span or any(one[3].before for one in found):

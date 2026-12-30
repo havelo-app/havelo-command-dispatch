@@ -36,6 +36,6 @@ A home is a folder with:
 - `devices.json`: the devices, their rooms and their states. A `history` lists earlier states with the hours since each began, or a day and time such as `1 07:42` for yesterday, and how often the connection was lost after that
 - `.txt` files with requests, one on each line, unless `checks.py` has them all
 - `chat.txt`, if it has any: general questions, where any answer will do
-- `expected.tsv` and `checks.py`, both optional.
+- `expected.tsv` and `checks.py`, both optional. `DRAWN` in `checks.py` checks what an app gets to draw
 
 `bench.py start FOLDER` starts any of them, so you can keep a copy of your own home anywhere.

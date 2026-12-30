@@ -1,4 +1,7 @@
-"""Questions about the past, in a home with a week of it."""
+"""Questions about the past, in a home with a week of it.
+
+DRAWN checks what an app gets to draw. It has to say the same as the sentence.
+"""
 
 import re
 
@@ -84,5 +87,33 @@ CHECKS = {
     "is the back door open": is_said("Back Door is closed."),
     "turn on the porch light and tell me how long the garage was open yesterday": (
         lambda c, s: list(c) == ["light.porch"] and "1 hour 24 minutes" in s
+    ),
+}
+
+
+def one(history, key, count):
+    return len(history) == 1 and len(history[0][key]) == count
+
+
+DRAWN = {
+    "how long was the garage open yesterday": lambda h: (
+        one(h, "times", 3)
+        and (h[0]["label"], h[0]["way"]) == ("Yesterday", "open")
+        and "on" in h[0]["states"]
+    ),
+    "how often did the front door open this past week": lambda h: one(h, "times", 27),
+    "did the back door open yesterday": lambda h: one(h, "times", 0),
+    "when did the smoke detector last go off": lambda h: one(h, "times", 1),
+    "how humid was the basement this past week": lambda h: (
+        h[0]["marks"] == ["low", "high"]
+        and (h[0]["low"]["value"], h[0]["high"]["value"], h[0]["average"])
+        == (51, 70, 61)
+    ),
+    "how cold did the nursery get last night": lambda h: (
+        h[0]["marks"] == ["low"] and h[0]["low"]["value"] == 66.4
+    ),
+    "how much energy did the dryer use this past week": lambda h: (
+        one(h, "totals", 7)
+        and round(sum(bar["value"] for bar in h[0]["totals"]), 1) == 9.4
     ),
 }

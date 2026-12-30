@@ -4,6 +4,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.homeassistant.exposed_entities import async_should_expose
@@ -131,6 +132,10 @@ class Home:
         self.unchanged: dict[str, State] = {}
         self.choices: list[str] = []
         self.events: list[dict[str, Any]] = []
+        # What an app needs to draw what the answer says about the past.
+        self.history: list[dict[str, Any]] = []
+        # What last happened, which way it went and when.
+        self.happened: tuple[State, bool, datetime | None] | None = None
 
     @classmethod
     @callback

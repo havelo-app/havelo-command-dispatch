@@ -1,9 +1,10 @@
-"""Sentences about the past."""
+"""Sentences about the past, and what an app needs to draw the same."""
 
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from itertools import pairwise
+from typing import Any
 
 from homeassistant.core import HomeAssistant, State
 from homeassistant.util import dt as dt_util
@@ -29,10 +30,12 @@ from .over_time import (
     look_up_numbers,
     look_up_totals,
 )
-from .past import NOT_KEPT, Verb, called, say_name, verbs_of, wants_on
-from .periods import Period, on_day, past_period, say_date, say_length
+from .past import NOT_KEPT, Verb, called, say_name, states_of, verbs_of, wants_on
+from .periods import Period, day_of, on_day, past_period, say_date, say_length
 
 COUNTED = "no one two three four five six seven eight nine ten".split()
+MOST_POINTS = 200
+MOST_TIMES = 500
 MOST_NAMED = 4
 
 
@@ -299,6 +302,90 @@ def say_total(
     return f"{said}."
 
 
+def _drawn(state: State, period: Period, **more: Any) -> dict[str, Any]:
+    label = {"label": period.label} if period.label else {}
+    return {
+        "entity_id": state.entity_id,
+        "start": period.start.isoformat(),
+        "end": period.end.isoformat(),
+        **label,
+        **more,
+    }
+
+
+def draw_times(
+    state: State, verbs: tuple[Verb, Verb], on: bool, period: Period, times: list[Time]
+) -> dict[str, Any]:
+    """Return the times it was on or open, for an app that draws them."""
+    drawn = [
+        {
+            "start": dt_util.as_local(time.start).isoformat(),
+            "end": dt_util.as_local(time.end).isoformat(),
+            **({"before": True} if time.before else {}),
+            **({"ongoing": True} if time.ongoing else {}),
+        }
+        for time in times[-MOST_TIMES:]
+    ]
+    return _drawn(
+        state,
+        period,
+        way=verbs[0 if on else 1].way,
+        states=states_of(state, on),
+        times=drawn,
+    )
+
+
+def _thin_out(points: Points, period: Period) -> Points:
+    """Keep the shape with fewer points."""
+    if len(points) <= MOST_POINTS:
+        return points
+    start = dt_util.as_utc(period.start)
+    step = (dt_util.as_utc(period.end) - start) / MOST_POINTS
+    kept: dict[int, list[tuple[datetime, float | None]]] = {}
+    for point in points:
+        kept.setdefault(int((point[0] - start) / step), []).append(point)
+    thin: Points = []
+    for group in kept.values():
+        values = [value for _, value in group if value is not None]
+        thin.append(
+            (group[0][0], round(sum(values) / len(values), 2) if values else None)
+        )
+        if values and group[-1][1] is None:
+            thin.append(group[-1])
+    return thin
+
+
+def draw_numbers(
+    asked: Asked, source: Source, period: Period, found: Numbers
+) -> dict[str, Any]:
+    """Return a graph's points, and which of them the answer is about."""
+    shown = {found.low, found.high}
+    points = sorted(
+        {*_thin_out(found.points, period), *shown}, key=lambda point: point[0]
+    )
+    marks = [
+        mark
+        for mark, form, other in (("low", LOW, HIGH), ("high", HIGH, LOW))
+        if asked.says(form)
+        or not (asked.says(other) or asked.says(AVERAGE) or period.at)
+    ]
+
+    def one(point: tuple[datetime, float]) -> dict[str, Any]:
+        at = dt_util.as_local(point[0]).isoformat()
+        return {"value": _round(point[1], source.unit), "at": at}
+
+    return _drawn(
+        source.state,
+        period,
+        unit=source.unit,
+        points=[[round(when.timestamp()), value] for when, value in points],
+        low=one(found.low),
+        high=one(found.high),
+        average=_round(found.average, source.unit),
+        marks=marks,
+    )
+
+
 def _bars(hours: dict[datetime, float], period: Period) -> list[tuple[datetime, float]]:
     """Add the hours up by day, or keep them for a single day."""
     bars: list[tuple[datetime, float]] = []
@@ -365,6 +452,7 @@ async def async_answer_times(
         said = say_times(
             asked, period, verbs, on, times, name, called(home, state, asked.text)
         )
+        home.history += [draw_times(state, verbs, on, period, times)]
         return _with(said, cut)
     return _with(_say_several(home, asked, period, found), cut)
 
@@ -386,6 +474,7 @@ def _say_several(
     home.shown = {one[0].entity_id: one[0] for one in did}
     if len(did) == 1:
         state, verbs, on, times, _ = did[0]
+        home.history += [draw_times(state, verbs, on, period, times)]
         return say_times(asked, period, verbs, on, times, say_name(home, state), "")
     total = {
         one[0].entity_id: sum((time.length for time in one[3]), timedelta())
@@ -432,6 +521,18 @@ async def async_answer_number(
         if hours is None or since >= period.end:
             return _cut_off(period, since) or NOT_KEPT
         bars = _bars(hours, period)
+        home.history += [
+            _drawn(
+                state,
+                period,
+                unit=source.unit,
+                by="day" if period.is_long else "hour",
+                totals=[
+                    {"start": start.isoformat(), "value": amount}
+                    for start, amount in bars
+                ],
+            )
+        ]
         return _with(
             say_total(period, source.unit, bars, name), _cut_off(period, since)
         )
@@ -445,4 +546,20 @@ async def async_answer_number(
     said = say_numbers(asked, period, source, found, name)
     if not asked.period:
         said = f"{said.removesuffix('.')} {period.said}."
+    home.history += [draw_numbers(asked, source, period, found)]
     return _with(said, _cut_off(period, since))
+
+
+async def async_draw_last(hass: HomeAssistant, home: Home) -> None:
+    """Show the day that something last happened, or a week in which it didn't."""
+    if not home.happened:
+        return
+    state, on, when = home.happened
+    now = dt_util.now()
+    period = (
+        day_of(dt_util.as_local(when), now) if when else past_period("week", now)[0]
+    )
+    period = period or day_of(now, now)
+    read = await async_read_times(hass, state, on, period)
+    if not isinstance(read, str):
+        home.history.append(draw_times(state, verbs_of(state), on, period, read[0]))

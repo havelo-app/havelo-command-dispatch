@@ -95,7 +95,7 @@ from .forms import (
     which_schema,
 )
 from .home import COMMON, KINDS, Device, Home, words
-from .looking_back import async_answer_number, async_answer_times
+from .looking_back import async_answer_number, async_answer_times, async_draw_last
 from .ollama import NonsenseError, async_chat, async_unload
 from .others import Others, about_music, busy_players, is_tv, join, the
 from .over_time import (
@@ -531,6 +531,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             extra["choices"] = list(dict.fromkeys(home.choices))
         if home.events:
             extra["events"] = home.events
+        if home.history:
+            extra["history"] = home.history
         response.async_set_speech(speech, extra_data=extra or None)
         # Not async_set_states: Home Assistant can answer that with only a beep.
         response.async_set_results(
@@ -572,6 +574,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             shows = home.shown or home.among
             if past and shows and not (home.events or _has_time(home)):
                 speech = await async_add_time(self.hass, home, text, speech)
+                await async_draw_last(self.hass, home)
         finally:
             home.shown = before | home.shown
         return speech, asks
@@ -611,6 +614,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         said = await async_answer_times(self.hass, home, asked, states)
         if not said:
             said = await async_add_time(self.hass, home, asked.text, speech)
+            await async_draw_last(self.hass, home)
         return said, False
 
     def _sources(

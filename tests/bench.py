@@ -182,6 +182,7 @@ class Socket:
             if i not in listed
         ]
         speech = answer["response"]["speech"].get("plain") or {}
+        self.extra = speech.get("extra_data") or {}
         return speech.get("speech") or "", changed, took
 
 
@@ -349,7 +350,9 @@ async def check():
         for text, test in checks.CHECKS.items():
             turns = (text,) if isinstance(text, str) else text
             said, changed, _ = await home.ask(*turns)
-            good = test(changed, said) and not home.unlisted
+            good = bool(test(changed, said)) and not home.unlisted
+            if drawn := getattr(checks, "DRAWN", {}).get(text):
+                good = good and drawn(home.extra.get("history") or [])
             right += good
             print("PASS" if good else "FAIL", " / ".join(turns), "|", said, flush=True)
     print(f"=== {right} of {len(checks.CHECKS)} checks", flush=True)
