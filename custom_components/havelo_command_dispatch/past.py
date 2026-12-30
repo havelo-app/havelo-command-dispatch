@@ -35,6 +35,9 @@ MAY_LOOK_BACK = re.compile(
     r"|unlocked|(turned |switched )?on))\b",
     re.IGNORECASE,
 )
+COUNTS = re.compile(
+    r"\bhow (often|many times)\b|\bhow long (was|were|did)\b", re.IGNORECASE
+)
 HOW_LONG = re.compile(r"\bhow long (has|have)\b|\bsince when\b", re.IGNORECASE)
 # Anything else, like "last tested", isn't something that a state can tell.
 ENDS = re.compile(
@@ -157,7 +160,7 @@ class Change:
 
 def asks_past(text: str) -> bool:
     """Whether they ask, or may ask, when something was and not how it is."""
-    return _needs_time(text) or bool(MAY_LOOK_BACK.search(text))
+    return _needs_time(text) or any(p.search(text) for p in (MAY_LOOK_BACK, COUNTS))
 
 
 def _needs_time(text: str) -> bool:

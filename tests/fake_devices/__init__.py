@@ -8,12 +8,14 @@ import json
 import pathlib
 import re
 import time
+from datetime import timedelta
 
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.discovery import async_load_platform
 from homeassistant.helpers.entity import Entity
+from homeassistant.util import dt as dt_util
 
 DOMS = [
     "lock",
@@ -32,6 +34,31 @@ DOMS = [
     "weather",
     "calendar",
 ]
+
+
+def past(e):
+    """Return each earlier state, when it began, its attributes and lost connections.
+
+    That is the hours since then, or the days and the time of day: "1 07:42".
+    """
+    for state, when, *more in e.get("history", ()):
+        if isinstance(when, str):
+            ago, clock = when.split()
+            date = dt_util.now().date() - timedelta(days=int(ago))
+            hour, minute = map(int, clock.split(":"))
+            at = dt_util.start_of_local_day(date) + timedelta(
+                hours=hour, minutes=minute
+            )
+            then = at.timestamp()
+        else:
+            then = time.time() - when * 3600
+        if then < time.time() - 60:
+            yield (
+                state,
+                then,
+                next((m for m in more if isinstance(m, dict)), {}),
+                sum(m for m in more if isinstance(m, int)),
+            )
 
 
 def is_seg(e):
@@ -88,6 +115,12 @@ async def async_setup(hass, config):
                     e["id"], area_id=A.async_get_or_create(e["area"]).id
                 )
             async_expose_entity(hass, "conversation", e["id"], not e.get("hide"))
+        # Home Assistant looks for its oldest state before these were there.
+        from homeassistant.helpers.recorder import get_instance
+
+        began = [then for e in d for _, then, *_ in past(e)]
+        if began:
+            get_instance(hass).states_manager._oldest_ts = min(began)
         # Sensors that share a name up to "Temperature" or "Humidity" are one device,
         # and so is everything with the same "device".
         from homeassistant.helpers import device_registry as dr
@@ -143,11 +176,10 @@ class Fake(Entity):
             }
 
     async def async_added_to_hass(s):
-        """Store a past: each state, the hours since it began and its lost connections."""
-        for state, hours, *lost in s.e.get("history", ()):
-            then = time.time() - hours * 3600
-            for one in (state, *("unavailable", state) * sum(lost)):
-                s.hass.states.async_set(s.entity_id, one, timestamp=then)
+        """Store a past."""
+        for state, then, about, lost in past(s.e):
+            for one in (state, *("unavailable", state) * lost):
+                s.hass.states.async_set(s.entity_id, one, about, timestamp=then)
                 then += 60
 
     @property

@@ -16,7 +16,7 @@ export OLLAMA_URL=http://192.168.1.10:11434
 - `ask` sends all of the home's requests and compares them with `expected.tsv`. `DIFF` means a device did something else or the reply says something else. `word` means only the wording changed, which is fine.
 - `save` stores the replies as expected, once they have been read.
 - `run` does all of these for every home, one after another, and fails if anything is wrong. Set `HOME_ASSISTANT` to `beta` or a version number to test another Home Assistant than the current one.
-- `past` checks what counts as a change in a device's history: not a restart or a lost connection. It needs no AI and takes seconds.
+- `past` checks what counts as a change in a device's history, which isn't a restart or a lost connection, and which dates a question means. It needs no AI and takes seconds.
 - `weather` checks weather answers against services that offer different forecasts, in °F and °C. It needs no AI and takes seconds.
 
 An AI server usually answers one request at a time, so don't run two of these at once.
@@ -27,14 +27,15 @@ An AI server usually answers one request at a time, so don't run two of these at
 |---|---|
 | `homes/celsius` | Small, in °C, with a gate, a lock, a car, two calendars, a day-and-night forecast and British words |
 | `homes/many-sensors` | A car, phones and a watch with every sensor their integrations report, in °F and miles |
+| `homes/history` | A week of doors, lights, temperatures and energy to ask about, in °F |
 | `homes/no-rooms` | A home where nobody has made a room yet |
 
 A home is a folder with:
 
 - `configuration.yaml`: the time zone and units
-- `devices.json`: the devices, their rooms and their states. A `history` lists earlier states with the hours since each began, and how often the connection was lost after that
+- `devices.json`: the devices, their rooms and their states. A `history` lists earlier states with the hours since each began, or a day and time such as `1 07:42` for yesterday, and how often the connection was lost after that
 - `.txt` files with requests, one on each line, unless `checks.py` has them all
 - `chat.txt`, if it has any: general questions, where any answer will do
-- `expected.tsv` and `checks.py`, both optional
+- `expected.tsv` and `checks.py`, both optional.
 
 `bench.py start FOLDER` starts any of them, so you can keep a copy of your own home anywhere.

@@ -1,15 +1,19 @@
-"""Check what counts as a change in a device's history.
+"""Check what counts as a change in a device's history, and which dates are meant.
 
 Needs no AI. Run it inside the test home: bench.py past
 """
 
 import sys
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from homeassistant.core import State
 from homeassistant.util import dt as dt_util
 
 sys.path.insert(0, "/config")
+from custom_components.havelo_command_dispatch.over_time import (  # noqa: E402
+    ask,
+    find_times,
+)
 from custom_components.havelo_command_dispatch.past import (  # noqa: E402
     asks_past,
     find_change,
@@ -134,6 +138,98 @@ for entity_id, name, kind, text, wanted in WANTED:
     right += (good := wants_on(State(entity_id, "off", about), text) is wanted)
     if not good:
         print("FAIL", text, "| should be", wanted)
-total = len(CASES) + len(TEXTS) + len(WANTED)
+# The same kind of records from 200 to 0 hours ago: how often it was on in the past
+# 100 hours, how many hours in total, and since how many hours that is known.
+TIMES = {
+    "twice": (
+        [("off", 200), ("on", 90), ("off", 80), ("on", 9), ("off", 8)],
+        [],
+        2,
+        11,
+    ),
+    "still on": ([("off", 200), ("on", 5)], [], 1, 5),
+    "never": ([("off", 200)], [], 0, 0),
+    "on when it began": ([("on", 150), ("off", 90)], [], 1, 10),
+    "all the time": ([("on", 150)], [], 1, 100),
+    "lost its connection": (
+        [("off", 200), ("on", 50), ("unavailable", 48), ("on", 47), ("off", 40)],
+        [],
+        1,
+        10,
+    ),
+    "restarted": ([("off", 200), ("on", 50), ("on", 45), ("off", 40)], [45.1], 1, 10),
+    "older records deleted": ([("on", 30), ("off", 29)], [], 1, 1),
+    "deleted, with a restart": ([("on", 30), ("off", 29)], [30.1], 1, 71),
+    "ended, but when it began was deleted": ([("off", 30)], [], 0, 0),
+}
+for name, (rows, restarts, count, hours) in TIMES.items():
+    states = [
+        State("light.x", value, last_changed=ago(h), last_updated=ago(h))
+        for value, h in rows
+    ]
+    found, _ = find_times(
+        states, True, ago(100), NOW, [ago(h) for h in restarts], ago(100)
+    )
+    total = sum((time.length for time in found), timedelta()) / timedelta(hours=1)
+    right += (good := (len(found), round(total)) == (count, hours))
+    if not good:
+        print("FAIL", name, "|", len(found), "times,", total, "hours")
+
+dt_util.set_default_time_zone(dt_util.get_time_zone("America/Chicago"))
+TUESDAY = datetime(2026, 12, 29, 14, 30, tzinfo=dt_util.get_default_time_zone())
+# What is left of a question on that afternoon, with the first and the last moment.
+DATES = {
+    "how long was the gate open yesterday": ("28 00:00", "29 00:00"),
+    "how cold did the den get last night": ("28 20:00", "29 08:00"),
+    "how often did the gate open this past week": ("23 00:00", "29 14:30"),
+    "how often did the gate open in the last week": ("23 00:00", "29 14:30"),
+    "how often did the gate open last week": ("21 00:00", "28 00:00"),
+    "how often did the gate open in the last 3 days": ("27 00:00", "29 14:30"),
+    "how often did the gate open in the past 24 hours": ("28 14:30", "29 14:30"),
+    "how often did the gate open over the weekend": ("26 00:00", "28 00:00"),
+    "did the gate open on saturday": ("26 00:00", "27 00:00"),
+    "did the gate open on tuesday": ("22 00:00", "23 00:00"),
+    "did the gate open two days ago": ("27 00:00", "28 00:00"),
+    "did the gate open on the fifth of december": ("05 00:00", "06 00:00"),
+    "did the gate open on december 5": ("05 00:00", "06 00:00"),
+    "how long was the gate open since sunday": ("27 00:00", "29 14:30"),
+    "did the gate open after 10 pm last night": ("28 22:00", "29 08:00"),
+    "did the gate open between 2 and 4 pm yesterday": ("28 14:00", "28 16:00"),
+    "was the gate open at 3 am": ("29 00:00", "29 14:30"),
+    "were the lights on last night": ("28 20:00", "29 08:00"),
+    "how long was the porch light on this week": ("23 00:00", "29 14:30"),
+    "did the den window open yesterday": ("28 00:00", "29 00:00"),
+    "which doors opened yesterday": ("28 00:00", "29 00:00"),
+    "which doors are closed today": None,
+    "how often does the gate open": None,
+    # Not about the past, or not something that a history can tell.
+    "what do we have on this weekend": None,
+    "have we got anything on this week": None,
+    "what's the high on friday": None,
+    "what's the highest temperature this week": None,
+    "how long is football practice on thursday": None,
+    "is the gate closed today": None,
+    "is the gate open today": None,
+    "how cold will it get tonight": None,
+    "when did the gate last open": None,
+    "how long has the gate been open": None,
+    "did you turn off the oven yesterday": None,
+    "how much did it rain yesterday": None,
+    "turn off the lights": None,
+}
+for text, wanted in DATES.items():
+    asked = ask(text, TUESDAY)
+    period = asked and asked.period
+    got = period and tuple(f"{at:%d %H:%M}" for at in (period.start, period.end))
+    whole = not asked or all(
+        word in asked.about
+        for word in text.split()
+        if word in ("open", "on", "lights")
+        if not (word == "on" and "day" in text or "december" in text)
+    )
+    right += (good := got == wanted and whole)
+    if not good:
+        print("FAIL", text, "|", got, "not", wanted, "|", asked and asked.about)
+total = len(CASES) + len(TEXTS) + len(WANTED) + len(TIMES) + len(DATES)
 print(f"=== {right} of {total} about the past")
 sys.exit(right != total)

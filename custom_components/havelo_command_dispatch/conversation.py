@@ -17,6 +17,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import intent
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .actions import (
     ALL_OFF,
@@ -94,8 +95,10 @@ from .forms import (
     which_schema,
 )
 from .home import COMMON, KINDS, Device, Home, words
+from .looking_back import async_answer_times
 from .ollama import NonsenseError, async_chat, async_unload
 from .others import about_music, busy_players, is_tv, join
+from .over_time import Asked, ask, questions
 from .past import asks_past, async_add_time, show_locks
 from .readings import (
     ALARM,
@@ -536,11 +539,18 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         self, home: Home, text: str, user_input: conversation.ConversationInput
     ) -> tuple[str, bool]:
         """Handle a request, and look in the past if it asks about that."""
-        if len(parts := questions_and_commands(home, text)) > 1:
+        parts = questions_and_commands(home, text)
+        if len(parts) == 1:
+            parts = questions(text, dt_util.now())
+        if len(parts) > 1:
             return await self._async_each(home, parts, user_input)
         before, home.shown, home.among = home.shown, {}, {}
         try:
             asks_it = is_question(text) or not COMMANDS.search(text)
+            inside = bool(home.rooms_in(text))
+            asked = ask(text, dt_util.now(), inside) if asks_it else None
+            if asked and not asks_calendar(text):
+                return await self._async_look_back(home, asked, user_input)
             past = asks_it and asks_past(text)
             # "Is it locked" isn't about whether the door is closed.
             of_lock = past or (IS_IT.search(text) and not has_more_parts(text))
@@ -553,6 +563,24 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         finally:
             home.shown = before | home.shown
         return speech, asks
+
+    async def _async_look_back(
+        self, home: Home, asked: Asked, user_input: conversation.ConversationInput
+    ) -> tuple[str, bool]:
+        """Answer how something was, from its history."""
+        text = asked.about
+        speech = show_locks(self.hass, home, text)
+        if not speech:
+            speech, asks = await self._async_act(home, text, user_input)
+            if asks:
+                return speech, True
+        states = list((home.among | home.shown).values())
+        if not states:
+            return speech, False
+        said = await async_answer_times(self.hass, home, asked, states)
+        if not said:
+            said = await async_add_time(self.hass, home, asked.text, speech)
+        return said, False
 
     async def _async_act(
         self, home: Home, text: str, user_input: conversation.ConversationInput

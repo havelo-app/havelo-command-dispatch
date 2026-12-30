@@ -56,6 +56,8 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **Did I leave the back door open** | Says whether it's open |
 | **How much charge does the car have** | Reads the car's battery sensor |
 | **When did the smoke detector last go off** | Says when, and for how long |
+| **How long was the garage open yesterday** | Adds up the times it was open |
+| **How often did the front door open this past week** | Counts them, and says which day had the most |
 | **Am I free tomorrow afternoon** | Lists what's on your calendars then |
 | **Set the thermostat to 72** | Asks which one, if there are several |
 
