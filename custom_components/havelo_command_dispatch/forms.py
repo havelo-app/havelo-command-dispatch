@@ -396,6 +396,12 @@ STARTS_ASKING = re.compile(
     r"|(what|who|where|when|how)['’]?s\b)",
     re.IGNORECASE,
 )
+# These ask whether or how long something is so, which can be said of several.
+IS_SO = re.compile(
+    r"^\W*((tell me |let me know )?(if|whether|which|how (long|often|many times))\b"
+    r"|is|are|was|were|did|has|have)\b",
+    re.IGNORECASE,
+)
 POINTS_BACK = re.compile(r"\b(it|them|they|that|those|these|this|one|ones)\b", re.I)
 NAMED_THING = re.compile(
     r"\b(?:the|my|our|his|her|their|\w+['’]s) (?:(?:last|next|first|other|only|same) )?(\w+)",
@@ -734,6 +740,18 @@ def _commands(part: str) -> bool:
     )
 
 
+def _finishes(question: str, part: str) -> bool:
+    """Whether a part without a verb is the rest of a question.
+
+    "Is the lamp and the hall light on" asks about both. "Is it warm, and lights off"
+    is a question and something to do.
+    """
+    if COMMANDS.search(part) or not IS_SO.search(question):
+        return False
+    is_open = kinds_in(question) and not STATE_WORDS.search(question)
+    return bool(is_open or re.match(r"\W*(the|my|our|both|all)\b", part, re.IGNORECASE))
+
+
 def questions_and_commands(home: Home, text: str) -> list[str]:
     """Split "lights off, and what's on tomorrow": each needs its own answer.
 
@@ -743,6 +761,8 @@ def questions_and_commands(home: Home, text: str) -> list[str]:
     runs: list[tuple[str, list[str]]] = []
     for part in filter(None, (part.strip() for part in JOINED.split(text))):
         kind = "do" if _commands(part) else "ask" if _asks(part) else ""
+        if runs and runs[-1][0] == "ask" and _finishes(runs[-1][1][-1], part):
+            kind = ""
         # "Friday" in "what's on tomorrow and Friday" goes with what came before.
         if runs and kind in ("", runs[-1][0]):
             runs[-1][1].append(part)

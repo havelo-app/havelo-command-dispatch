@@ -98,6 +98,10 @@ CHECKS = {
     "when did the back door last open": says(rf"^Back Door has been open since {DAY}"),
     "when was the back door last closed": says(rf"^Back Door last closed {DAY}"),
     "did the back door close": says(r"^Back Door is open\.$"),
+    "are the floor lamp and the bedside lamp on": lambda c, s: not c,
+    "how long were the floor lamp and the bedside lamp on yesterday": lambda c, s: (
+        not c
+    ),
     "is the gate open": says(r"^Driveway Gate is closed\.$"),
     "when was the gate last open": says(rf"^Driveway Gate last opened {DAY}"),
     "did the gate close": says(rf"^Driveway Gate has been closed since {DAY}"),
