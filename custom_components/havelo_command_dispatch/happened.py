@@ -21,7 +21,16 @@ from .looking_back import at_moment, draw_times, say_cut_off, say_did, say_often
 from .others import join
 from .over_time import DEAD, IS_OVER, Time, Watched, async_read, look_up_every
 from .past import NOT_KEPT, SWITCHED, Verb, is_on, say_name, verbs_of
-from .periods import DAWN, Period, around, past_period, say_length
+from .periods import (
+    DAWN,
+    Period,
+    around,
+    is_unread,
+    on_day,
+    past_period,
+    say_date,
+    say_length,
+)
 from .watching import (
     CAMERA_WORDS,
     IF_SO,
@@ -56,12 +65,13 @@ PLAIN = set(
     )
 )
 AWAY = re.compile(
-    r"\b(?:while|when|since|after) (?:(?P<who>i|we|everyone|everybody)"
+    r"\b(?:while|when|since|after|(?:(?:during|in) )?the time(?: that)?)"
+    r" (?:(?P<who>i|we|everyone|everybody)"
     r"(?:['’](?:ve|re|m|d|s))? (?:\w+ ){0,2}?"
     r"(?:out|away|gone|left|(?:not|\w+n['’]?t) (?:home|here|in)|on (?:vacation|holiday)"
     r"|at (?:work|school|(?:the|a|my|our|his|her|their) \w+(?:['’]s)?))\b"
     r"(?: (?:for|to) (?:work|school|the \w+))?"
-    r"|(?:nobody|no one|the house) was (?:home|here|in|empty)\b)",
+    r"|(?:nobody|no one|the house) was (?:home|here|in|around|empty)\b)",
     re.IGNORECASE,
 )
 ASLEEP = re.compile(
@@ -69,6 +79,7 @@ ASLEEP = re.compile(
     r"(?:asleep|sleeping|slept|in bed|went to (?:bed|sleep))\b",
     re.IGNORECASE,
 )
+type Part = tuple[datetime, datetime]
 MINE = re.compile(r"\b(i|me|my)\b", re.IGNORECASE)
 OURS = re.compile(r"\b(we|us|our|everyone|everybody|nobody|no one)\b", re.IGNORECASE)
 OUT = "while you were out"
@@ -93,7 +104,7 @@ NO_WATCH = (
     "I have nothing to tell that from. Expose your doors, locks or cameras to Assist in"
     " Home Assistant first."
 )
-CANNOT_TELL = "I can't tell when you were out, so this is today."
+UNSURE = "I'm not sure which day you mean."
 # Cars that drive past all day say little.
 MOST_VEHICLES = 5
 MOST_SAID = 3
@@ -122,14 +133,37 @@ SPOKEN = (
 
 
 @dataclass(frozen=True)
+class Away:
+    """The time that they were out."""
+
+    # One's own trip, instead of when nobody was home.
+    mine: bool
+    # The day they named. Without one, it is the last time.
+    day: Period | None = None
+    # "Since we left on Sunday" doesn't end with Sunday.
+    since: bool = False
+
+
+@dataclass(frozen=True)
+class Trip:
+    """When they were out, and what to say about that."""
+
+    # Nothing if they weren't, or if nobody knows.
+    period: Period | None
+    lead: str = ""
+    cut: str = ""
+
+
+@dataclass(frozen=True)
 class Missed:
     """The time and the place that they want to know about."""
 
     period: Period | None
-    # Whose trip it was: "me", "us", or nobody's.
-    away: str = ""
+    away: Away | None = None
     rooms: tuple[str, ...] = ()
     cameras: tuple[Camera, ...] = ()
+    # They named a day in a way that can't be read.
+    unsure: bool = False
 
     @property
     def is_placed(self) -> bool:
@@ -193,17 +227,22 @@ def read_missed(home: Home, text: str, now: datetime) -> Missed | None:
     over = missed.period and IS_OVER.search(text)
     if not (missed.away or over or IS_PAST.search(text)):
         return None
+    if missed.unsure:
+        return missed
     left = set(words(named(home, about)[1])) - PLAIN
     for room in missed.rooms:
         left -= _room_words(home, room)
     return None if left else missed
 
 
-def without_trip(text: str) -> tuple[str, bool]:
-    """Return a question without "while we were out", and whether it's one's own trip."""
+def without_trip(text: str, now: datetime) -> tuple[str, Away | None]:
+    """Return a question without "while we were out", and when that was."""
     if not (found := AWAY.search(text)):
-        return "", False
-    return _without(text, found), (found["who"] or "").lower() == "i"
+        return "", None
+    about = _without(text, found)
+    day, _ = past_period(about, now)
+    mine = (found["who"] or "").lower() == "i"
+    return about, Away(mine, day, bool(re.match("since|after", found[0], re.I)))
 
 
 def guess_missed(home: Home, text: str, now: datetime, when: str) -> Missed:
@@ -213,16 +252,15 @@ def guess_missed(home: Home, text: str, now: datetime, when: str) -> Missed:
         return missed
     if when == WHILE_AWAY:
         mine = MINE.search(text) and not OURS.search(text)
-        return replace(missed, away="me" if mine else "us")
+        return replace(missed, away=Away(bool(mine)))
     said = {OVERNIGHT: "last night", "this week": "past week"}.get(when, when)
     return replace(missed, period=past_period(said, now)[0])
 
 
 def _read(home: Home, text: str, now: datetime) -> tuple[Missed, str]:
-    away = ""
-    if found := AWAY.search(text):
-        away = "me" if (found["who"] or "").lower() == "i" else "us"
-        about, period = _without(text, found), None
+    about, away = without_trip(text, now)
+    if away:
+        period, about = past_period(about, now)
     elif found := ASLEEP.search(text):
         about, period = _without(text, found), past_period("last night", now)[0]
     else:
@@ -230,7 +268,7 @@ def _read(home: Home, text: str, now: datetime) -> tuple[Missed, str]:
     cameras, rooms = tuple(named(home, about)[0]), home.rooms_in(about)
     # The room that a camera is in belongs to the same words.
     rooms = dict.fromkeys((*rooms, *(c.area for c in cameras if c.area)))
-    return Missed(period, away, tuple(rooms), cameras), about
+    return Missed(period, away, tuple(rooms), cameras, is_unread(about)), about
 
 
 def _room_words(home: Home, room: str) -> set[str]:
@@ -358,8 +396,8 @@ def _bridged(times: list[Time]) -> list[Time]:
     return joined
 
 
-def find_trip(away: list[list[Time]]) -> tuple[datetime, datetime] | None:
-    """Find the last time that all of them were away at once."""
+def find_trips(away: list[list[Time]]) -> list[Part]:
+    """Find every time that all of them were away at once."""
     first, *others = map(_bridged, away)
     alone = [(time.start, time.end) for time in first]
     for times in others:
@@ -369,17 +407,48 @@ def find_trip(away: list[list[Time]]) -> tuple[datetime, datetime] | None:
             for time in times
             if max(start, time.start) < min(end, time.end)
         ]
-    trips = [trip for trip in alone if trip[1] - trip[0] >= MOMENT]
-    return max(trips, default=None)
+    return sorted(trip for trip in alone if trip[1] - trip[0] >= MOMENT)
 
 
-async def async_find_trip(
-    hass: HomeAssistant, home: Home, mine: bool
-) -> tuple[Period, str] | None:
-    """Return when they were last out, and what to add if it began before the records.
+def trips_on(trips: list[Part], away: Away, now: datetime) -> list[Part]:
+    """Return when they were out on the day that they named."""
+    day = away.day
+    if now.hour < DAWN and day.start == dt_util.start_of_local_day(now):
+        # Who is still up at 1 AM calls it today.
+        day = replace(day, start=day.start - timedelta(days=1))
+    # An evening out belongs to its own day, also after midnight.
+    late = timedelta(hours=DAWN)
+    first = day.start + (late if _is_midnight(day.start) else timedelta())
+    last = min(day.end + (late if _is_midnight(day.end) else timedelta()), now)
+    parts = []
+    for start, end in trips:
+        if start <= day.start and end >= day.end and not away.since:
+            parts.append((day.start, day.end))
+        elif end > first and start < last:
+            until = end if away.since and start >= day.start else min(end, last)
+            parts.append((max(start, day.start), until))
+    return parts
+
+
+def _is_midnight(when: datetime) -> bool:
+    return not (when.hour or when.minute)
+
+
+def _say_trip(start: datetime, end: datetime, now: datetime) -> str:
+    """Say which day a trip was on, or from which day to which."""
+    if end - start < timedelta(days=1):
+        return on_day(start, now)
+    return f"from {say_date(start, now)} to {say_date(end, now)}"
+
+
+async def async_find_trip(hass: HomeAssistant, home: Home, away: Away) -> Trip:
+    """Return when they were out: the last time, or on the day that they named.
 
     That is when nobody was home, or for one person who asks when they weren't.
     """
+    now, day = dt_util.now(), away.day
+    named_day = re.sub(r"^(on|in|over) ", "", day.said) if day else "today"
+    cannot_tell = Trip(None, f"I can't tell when you were out, so this is {named_day}.")
     # Without a phone or another tracker, nobody knows where someone is.
     people = [
         one for one in _recorded(hass, read_people(hass)) if one.state.state not in DEAD
@@ -389,19 +458,40 @@ async def async_find_trip(
         for one in people
         if home.asker and one.state.attributes.get("user_id") == home.asker
     ]
-    if not (people := own if mine and own else people):
-        return None
-    now = dt_util.now()
-    whole = Period(now - LOOK_BACK, now, "")
+    is_own = bool(away.mine and own)
+    if not (people := own if is_own else people):
+        return cannot_tell
+    since = now - LOOK_BACK
+    whole = Period(min(since, day.start - LOOK_BACK / 10) if day else since, now, "")
     read = await _async_times(hass, people, whole)
     if isinstance(read, str):
-        return None
+        return cannot_tell
     times, since = read
-    if not (trip := find_trip([times[one.state.entity_id] for one in people])):
-        return None
-    start, end = map(dt_util.as_local, trip)
+    trips = [
+        (dt_util.as_local(start), dt_util.as_local(end))
+        for start, end in find_trips([times[one.state.entity_id] for one in people])
+    ]
+    if day and since >= dt_util.as_utc(day.end):
+        # What it says about that day is how far back it can see.
+        return Trip(None)
+    if day and not (parts := trips_on(trips, away, now)):
+        if is_own:
+            return Trip(None, f"You weren't out {day.said}.")
+        return Trip(None, f"Someone was home the whole time {day.said}.")
+    if not day and not (parts := trips[-1:]):
+        return cannot_tell
+    start, end = parts[0][0], parts[-1][1]
+    lead, said, label = "", OUT, OUT
+    if day and not away.since and day.said not in ("today", "then"):
+        said = label = f"{OUT} {day.said}"
+    elif end.date() < now.date():
+        when = _say_trip(start, end, now)
+        lead = "" if day else f"You were last out {when}."
+        # An app says the days of a longer one with its hours.
+        label = f"{OUT} {when}" if end - start < timedelta(days=1) else OUT
     cut = say_cut_off(whole, since) if start <= dt_util.as_local(since) else ""
-    return Period(start, end, OUT, _capital(OUT)), cut
+    period = Period(start, end, said, _capital(label), parts=tuple(parts))
+    return Trip(period, lead, cut)
 
 
 class Teller:
@@ -416,6 +506,8 @@ class Teller:
 
     async def async_answer(self) -> str:
         """Say the few things that matter most."""
+        if self.missed.unsure:
+            return UNSURE
         found = read_kept(self.hass, self.home, self.missed)
         kept = _recorded(self.hass, found)
         if found and not kept:
@@ -432,13 +524,9 @@ class Teller:
                 f"No door, lock, alarm or camera in the {place} is exposed to Assist."
             )
         lead, cut, period = "", "", self.missed.period
-        if self.missed.away:
-            if trip := await async_find_trip(
-                self.hass, self.home, self.missed.away == "me"
-            ):
-                period, cut = trip
-            else:
-                lead = CANNOT_TELL
+        if away := self.missed.away:
+            trip = await async_find_trip(self.hass, self.home, away)
+            period, lead, cut = trip.period or period, trip.lead, trip.cut
         if not period:
             # At 1 AM hardly anything has happened today.
             late = self.now.hour < DAWN and not lead
@@ -453,10 +541,12 @@ class Teller:
             return cut
         people = [one for one in kept if one.what == "person"]
         span = period
-        if people and period.said == OUT:
+        if people and period.parts:
             # With the moments that the last one left and the first came home.
-            start, end = period.start - EDGE, min(period.end + EDGE, self.now)
-            span = Period(start, end, period.said)
+            parts = tuple(
+                (start - EDGE, min(end + EDGE, self.now)) for start, end in period.parts
+            )
+            span = Period(parts[0][0], parts[-1][1], period.said, parts=parts)
             edges = await _async_times(self.hass, people, span)
             times |= {} if isinstance(edges, str) else edges[0]
         stories = [
@@ -473,7 +563,7 @@ class Teller:
             and one.state.state not in DEAD
         ]
         self._draw(stories, quiet, period, span)
-        said = self._say(stories, kept, period)
+        said = self._say(stories, kept, period, bool(lead))
         return " ".join(filter(None, (lead, said, cut)))
 
     def _rank(self, story: Story) -> tuple[int, int, float]:
@@ -500,7 +590,7 @@ class Teller:
             return own
         if one.what == "person":
             # Who was away all along didn't come or go.
-            return [t for t in _bridged(own) if not t.before or t.end < span.end]
+            return [t for t in _bridged(own) if not t.before or not _goes_on(t, span)]
         # What was open for days didn't happen now.
         return [time for time in own if not time.before]
 
@@ -512,7 +602,9 @@ class Teller:
             return stories
         return [story for story in stories if story not in cars]
 
-    def _say(self, stories: list[Story], kept: list[Kept], period: Period) -> str:
+    def _say(
+        self, stories: list[Story], kept: list[Kept], period: Period, is_led: bool
+    ) -> str:
         said = self._say_alarms([s for s in stories if s.kept.what == "alarm"], period)
         still: dict[str, list[str]] = {}
         for story in stories:
@@ -526,7 +618,7 @@ class Teller:
             *most, last = clauses
             both = f"{', '.join(most)}, and {last}" if most else last
             said.append(f"{_capital(both)}.")
-        return " ".join(said) or self._say_nothing(kept, period)
+        return " ".join(said) or self._say_nothing(kept, period, is_led)
 
     def _name(self, state: State) -> str:
         """Return "the back door" for the "Back Door"."""
@@ -587,7 +679,7 @@ class Teller:
             clauses += self._visits(vehicles, period)
         clauses += [self._opened(s) for s in moved if s.kept.what == "opening"]
         # That they left and came back is why they ask.
-        if period.said != OUT:
+        if not period.parts:
             clauses += self._comings([s for s in stories if s.kept.what == "person"])
         clauses += [
             f"{self._name(s.kept.state)} was unlocked {self._when(s.times, period)}"
@@ -669,7 +761,7 @@ class Teller:
             for way, names in ways.items()
         ]
 
-    def _say_nothing(self, kept: list[Kept], period: Period) -> str:
+    def _say_nothing(self, kept: list[Kept], period: Period, is_led: bool) -> str:
         """Say what stayed quiet, but only of what was looked at."""
         parts = []
         if any(one.sees == PERSON for one in kept):
@@ -688,9 +780,9 @@ class Teller:
             parts.append("no alarm went off")
         if not parts:
             parts.append("no vehicle came by")
-        lead = "No, " if IF_SO.search(self.text) else ""
+        lead = "No, " if IF_SO.search(self.text) and not is_led else ""
         first, *more = parts[:2]
-        when = "" if period.said in (OUT, "then") else f" {period.said}"
+        when = "" if is_led or period.said in (OUT, "then") else f" {period.said}"
         return f"{_capital(f'{lead}{first}{when}')}{', and ' if more else ''}{''.join(more)}."
 
     def _draw(
@@ -704,7 +796,7 @@ class Teller:
             if one.state.domain == "person":
                 entry["states"] = ["not_home"]
                 for time, own in zip(entry["times"], story.times, strict=True):
-                    if own.end >= dt_util.as_utc(span.end):
+                    if _goes_on(own, span):
                         # They came home later than this.
                         time["after"] = True
             elif one.state.domain == "alarm_control_panel":
@@ -730,6 +822,12 @@ class Teller:
             "quiet": {name: count for name, count in counts.items() if count},
             "history": drawn,
         }
+
+
+def _goes_on(time: Time, span: Period) -> bool:
+    """Whether it was still so when the time that they ask about was over."""
+    ends = [end for _, end in span.parts] or [span.end]
+    return any(time.end == dt_util.as_utc(end) for end in ends)
 
 
 def _capital(text: str) -> str:

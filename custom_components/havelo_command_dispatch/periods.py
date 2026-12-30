@@ -101,6 +101,13 @@ FORMS = {
     }.items()
 }
 SINCE = re.compile(r"\b(ever )?since $", re.IGNORECASE)
+# What says when, but not in a way that any of these can read.
+UNREAD = re.compile(
+    r"(?<!long )(?<!years )(?<!year )\bago\b|\bbefore last\b|\bthe other (?:day|night|week)\b"
+    r"|\b(?:last|past) \w+ (?:nights|mornings|evenings|weekends)\b"
+    r"|\b\d{1,2}/\d{1,2}\b|\bon the \d{1,2}(?:st|nd|rd|th)\W*$",
+    re.IGNORECASE,
+)
 CALENDAR = re.compile(r"\blast (week|month)\b", re.IGNORECASE)
 # "In the last week" is the past seven days, "last week" is the one before this one.
 ROLLS = re.compile(r"\b(the|this) (last|past)\b|\bpast\b", re.IGNORECASE)
@@ -131,6 +138,8 @@ class Period:
     label: str = ""
     # The moment they ask about: "at 3 AM".
     at: datetime | None = None
+    # The only parts of it that count, as when they were out twice that day.
+    parts: tuple[tuple[datetime, datetime], ...] = ()
 
     @property
     def is_long(self) -> bool:
@@ -149,6 +158,11 @@ def around(period: Period, now: datetime) -> Period:
         return period
     start, end = period.at - ABOUT_THEN, period.at + ABOUT_THEN
     return Period(start, min(end, now), f"around {say_clock(period.at)}", period.label)
+
+
+def is_unread(rest: str) -> bool:
+    """Whether what is left of a question still says when."""
+    return bool(UNREAD.search(rest))
 
 
 def say_date(when: datetime, now: datetime) -> str:

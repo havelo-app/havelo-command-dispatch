@@ -275,6 +275,24 @@ def _rows(
     return rows
 
 
+def in_parts(times: list[Time], period: Period) -> list[Time]:
+    """Keep what falls in the parts of a period that count, if it has any."""
+    if not period.parts:
+        return times
+    return [
+        replace(
+            time,
+            start=max(time.start, start),
+            end=min(time.end, end),
+            before=time.before or time.start < start,
+            ongoing=time.ongoing and time.end <= end,
+        )
+        for start, end in (tuple(map(dt_util.as_utc, part)) for part in period.parts)
+        for time in times
+        if time.start < end and time.end > start
+    ]
+
+
 def _look_up_times(
     hass: HomeAssistant, state: State, on: bool, period: Period, added: datetime | None
 ) -> tuple[list[Time], datetime]:
@@ -287,7 +305,8 @@ def _look_up_times(
     if added and not any(row.last_changed < added for row in rows):
         since = max(since, added)
         restarts.append(added)
-    return find_times(rows, on, start, end, restarts, since)
+    times, since = find_times(rows, on, start, end, restarts, since)
+    return in_parts(times, period), since
 
 
 @dataclass(frozen=True)
@@ -324,7 +343,8 @@ def look_up_every(
         known, back = since, restarts
         if added and not any(row.last_changed < added for row in rows):
             known, back = max(since, added), [*restarts, added]
-        times[entity_id], _ = find_times(rows, True, start, end, back, known, one.read)
+        read, _ = find_times(rows, True, start, end, back, known, one.read)
+        times[entity_id] = in_parts(read, period)
     return times, since
 
 

@@ -14,24 +14,45 @@ def is_said(speech):
     return lambda c, s: not c and s == speech
 
 
-OUT = is_said(
+OUT = (
     "Someone came to the front door twice, and the garage door was open for 20 minutes."
 )
+LAST_OUT = is_said(f"You were last out yesterday. {OUT}")
 LAST_NIGHT = is_said(
     "The water heater leak sensor went off at 9:14 PM, for 6 minutes. The back door"
     " opened once, and Alex came home."
 )
 
 CHECKS = {
-    "what happened while we were out": OUT,
-    "did anything happen while we were gone": OUT,
-    "what did we miss while everyone was away": OUT,
-    "catch me up on what happened since we left": OUT,
-    "anything going on while nobody was home": OUT,
-    "how was the house while we were at the beach": OUT,
+    "what happened while we were out": LAST_OUT,
+    "did anything happen while we were gone": LAST_OUT,
+    "what did we miss while everyone was away": LAST_OUT,
+    "catch me up on what happened since we left": LAST_OUT,
+    "anything going on while nobody was home": LAST_OUT,
+    "how was the house while we were at the beach": LAST_OUT,
     # Sam was home then.
     "what happened while I was out": is_said(
-        "Nobody came by, and no door or window opened."
+        "You were last out yesterday. Nobody came by, and no door or window opened."
+    ),
+    # On a day that they name, that is every time they were out.
+    "what happened while we were out yesterday": is_said(OUT),
+    "What happened yesterday, while we were out?": is_said(OUT),
+    "what happened while I was out yesterday": is_said(OUT.replace("twice", "3 times")),
+    "what happened while I was out two days ago": says(
+        r"^Nobody came by while you were out on \w+, and no door or window opened\.$"
+    ),
+    "what happened while I was out three days ago": says(
+        r"^You weren't out on (\w+)\. Nobody came by, and no door or window opened\.$"
+    ),
+    "what happened while we were out three days ago": says(
+        r"^Someone was home the whole time on \w+\. Nobody came by"
+    ),
+    "what happened while we were gone six days ago": says(
+        r"^The house alarm went off at 1:05 PM, for 4 minutes\.$"
+    ),
+    "what happened while we were out two weeks ago": says("^I can only see back to"),
+    "what happened while we were out the other day": is_said(
+        "I'm not sure which day you mean."
     ),
     "what happened last night": LAST_NIGHT,
     "did I miss anything last night": LAST_NIGHT,
@@ -66,14 +87,28 @@ CHECKS = {
         r" 11:00 AM\.$"
     ),
     # Other questions about that time.
-    "did anyone come by while we were out": says("^Front Doorbell saw someone twice"),
+    "did anyone come by while we were out": says(
+        "yesterday. Front Doorbell saw someone twice"
+    ),
+    "did anyone come by while we were out yesterday": says(
+        "^Front Doorbell saw someone twice"
+    ),
+    "did anyone come by while I was out three days ago": says(
+        r"^You weren't out on (\w+)\. No, the cameras didn't see anyone on \1\.$"
+    ),
     "was anyone at the front door while we were out": is_said(
-        "Yes, twice, last at 3:12 PM."
+        "You were last out yesterday. Yes, twice, last at 3:12 PM."
     ),
     "did the back door open while we were out": is_said(
-        "No, the back door stayed closed while you were out."
+        "You were last out yesterday. No, the back door stayed closed while you were"
+        " out."
     ),
-    "was the kitchen light on while we were at work": says("^No.* while you were out"),
+    "did the garage door open while I was out two days ago": says(
+        r"^No, the garage door stayed closed while you were out on \w+\.$"
+    ),
+    "was the kitchen light on while we were at work": says(
+        "yesterday. No.* while you were out"
+    ),
     # About one thing, or not about the home.
     "did the back door open last night": is_said("Yes, at 10:05 PM, for 1 minute."),
     "was anyone in the backyard yesterday": says("^No"),
@@ -82,6 +117,10 @@ CHECKS = {
     "turn on the kitchen light": lambda c, s: list(c) == ["light.kitchen"],
     "what happened to the dinosaurs": says("(?i)dinosaur|asteroid|extinct|million"),
 }
+
+
+def is_called(label):
+    return lambda extra: bool(re.search(label, extra["activity"]["label"]))
 
 
 def lists(*wanted, **quiet):
@@ -111,6 +150,11 @@ ACTIVITY = {
         locks=1,
         alarms=3,
     ),
+    "what happened while I was out": is_called("^While you were out yesterday$"),
+    "what happened while I was out two days ago": is_called(
+        r"^While you were out on \w+$"
+    ),
+    "what happened while I was out three days ago": is_called(r"^\w+day$"),
     "what happened last night": lists(
         ("water_heater_leak", 1), ("back_door", 1), ("alex", 1)
     ),

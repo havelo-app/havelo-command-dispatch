@@ -97,7 +97,7 @@ Home Assistant doesn't expose calendars, cameras, people, weather services and m
 
 For a camera, expose its person, vehicle and animal sensors too. Cameras from UniFi Protect, Reolink, Frigate and ONVIF have these if they can tell people, vehicles or animals apart.
 
-“What happened” covers the doors, windows, locks, cameras, alarms and people you expose. “While we were out” is the last time nobody was home, going by the people in Home Assistant, so it doesn't know about guests.
+“What happened” covers the doors, windows, locks, cameras, alarms and people you expose. “While we were out” is the last time nobody was home, or every time on the day you name, as in “while we were out on Sunday”. It goes by the people in Home Assistant, so it doesn't know about guests.
 
 Questions about the past go back as far as Home Assistant's history, which is 10 days unless you change it. Energy, gas and water go back further, because Home Assistant keeps those totals.
 

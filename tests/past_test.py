@@ -12,7 +12,8 @@ from homeassistant.util import dt as dt_util
 
 sys.path.insert(0, "/config")
 from custom_components.havelo_command_dispatch.happened import (  # noqa: E402
-    find_trip,
+    find_trips,
+    trips_on,
     without_trip,
 )
 from custom_components.havelo_command_dispatch.looking_back import (  # noqa: E402
@@ -195,7 +196,8 @@ TRIPS = {
     "a phone that was away for a minute": ([[(9, 5), (1, 0.98)]], (9, 5)),
 }
 for name, (away, wanted) in TRIPS.items():
-    found = find_trip([[Time(ago(a), ago(b)) for a, b in own] for own in away])
+    trips = find_trips([[Time(ago(a), ago(b)) for a, b in own] for own in away])
+    found = trips[-1] if trips else None
     right += (good := found == (wanted and tuple(map(ago, wanted))))
     if not good:
         print("FAIL", name, "|", found)
@@ -209,6 +211,7 @@ WHILE_OUT = {
     "what happened while we weren't home": ("what happened", False),
     "while we were gone did the gate open": ("did the gate open", False),
     "was it quiet while we were at my sister's": ("was it quiet", False),
+    "what went on during the time I was at the gym": ("what went on", True),
     # About being back, or someone else.
     "what happened since I got home": ("", False),
     "what happened while the kids were home": ("", False),
@@ -216,9 +219,11 @@ WHILE_OUT = {
     "did the gate open when I turned the light on": ("", False),
 }
 for text, wanted in WHILE_OUT.items():
-    right += (good := without_trip(text) == wanted)
+    about, away = without_trip(text, dt_util.now())
+    found = about, bool(away and away.mine)
+    right += (good := found == wanted)
     if not good:
-        print("FAIL", text, "|", without_trip(text))
+        print("FAIL", text, "|", found)
 
 # An hour at 60 and three at 80 are 75 on average, however often each was stored.
 points = [(ago(4), 60.0), (ago(3), 80.0), (ago(1), 80.0), (ago(0.5), 80.0)]
@@ -302,6 +307,54 @@ MORNING = {
     # Nothing can have happened then yet.
     "did the gate open this afternoon": None,
 }
+# When they were out, the question, and when that was on the day that it names.
+OUTINGS = [
+    ("24 09:00", "24 11:00"),
+    ("26 19:00", "27 01:30"),
+    ("27 20:00", "28 07:00"),
+    ("28 08:30", "28 12:00"),
+    ("28 17:00", "28 18:00"),
+    ("29 09:00", "29 10:00"),
+]
+NAMED = {
+    # They came home from a night out at 7 AM.
+    "yesterday": [
+        ("28 00:00", "28 07:00"),
+        ("28 08:30", "28 12:00"),
+        ("28 17:00", "28 18:00"),
+    ],
+    "yesterday morning": [("28 04:00", "28 07:00"), ("28 08:30", "28 12:00")],
+    "yesterday evening": [("28 17:00", "28 18:00")],
+    "today": [("29 09:00", "29 10:00")],
+    "three days ago": [("26 19:00", "27 01:30")],
+    # Getting home at 1:30 AM is still about the evening before.
+    "on sunday": [("27 20:00", "28 05:00")],
+    "on friday": [],
+    "on christmas eve": [("24 09:00", "24 11:00")],
+    "five days ago": [("24 09:00", "24 11:00")],
+}
+
+
+def at(when):
+    day, clock = when.split()
+    hour, minute = map(int, clock.split(":"))
+    return TUESDAY.replace(day=int(day), hour=hour, minute=minute)
+
+
+# Who is still up at 12:30 AM means the day before.
+UP_LATE = {"today": NAMED["yesterday"]}
+for day, wanted, now in [
+    *((day, wanted, TUESDAY) for day, wanted in NAMED.items()),
+    *((day, wanted, at("29 00:30")) for day, wanted in UP_LATE.items()),
+]:
+    text = f"what happened while I was out {day}"
+    _, away = without_trip(text, now)
+    trips = [(at(start), at(end)) for start, end in OUTINGS]
+    trips = [trip for trip in trips if trip[1] < now]
+    found = away and away.day and trips_on(trips, away, now)
+    right += (good := found == [(at(start), at(end)) for start, end in wanted])
+    if not good:
+        print("FAIL", text, "|", found)
 QUESTIONS = [
     (text, wanted, now)
     for dates, now in ((DATES, TUESDAY), (LATE, MIDNIGHT), (MORNING, EARLY))
@@ -320,7 +373,7 @@ for text, wanted, now in QUESTIONS:
     right += (good := got == wanted and whole)
     if not good:
         print("FAIL", text, "|", got, "not", wanted, "|", asked and asked.about)
-tables = (CASES, TEXTS, WANTED, TIMES, TRIPS, WHILE_OUT, QUESTIONS)
+tables = (CASES, TEXTS, WANTED, TIMES, TRIPS, WHILE_OUT, NAMED, UP_LATE, QUESTIONS)
 total = sum(map(len, tables)) + 1
 print(f"=== {right} of {total} about the past")
 sys.exit(right != total)
