@@ -16,6 +16,8 @@ def missing(changes, speech):
 
 CHARGE = says(f"{CAR} Charge State is 50%.")
 
+LEVELS = says("Litter level is 90%", "Waste drawer is 43%")
+
 CHECKS = {
     "how charged is my car": CHARGE,
     "what is the charge level of my car": CHARGE,
@@ -39,4 +41,9 @@ CHECKS = {
     "what's the battery of my watch": says("Galaxy Watch 8", "71%"),
     "what is the battery life of my bicycle": missing,
     "is the pool pump running": missing,
+    "how full is the litter box": LEVELS,
+    "is the litter box full": LEVELS,
+    "does the litter box need to be emptied": LEVELS,
+    "how full is the waste drawer": lambda c, s: "43%" in s and "90%" not in s,
+    "what is the litter box doing": says("docked"),
 }

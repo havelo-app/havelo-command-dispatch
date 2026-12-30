@@ -117,6 +117,7 @@ from .over_time import (
 from .past import ONLY_NOW, asks_past, async_add_time, show_locks
 from .readings import (
     ALARM,
+    FULL,
     LOW,
     MOST_AT_ONCE,
     alarms,
@@ -125,6 +126,7 @@ from .readings import (
     find,
     is_part,
     is_same_kind,
+    levels_of,
     low_batteries,
     of_kind,
     only_of_kind,
@@ -702,6 +704,9 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 self.hass, home, [action], text, user_input.context, here
             )
             return " ".join(outcome.said), False
+        things = [d for d in (*home.devices, *home.others) if "sensor" not in d.domain]
+        if found := self._levels(home, text, home.named(text, among=things)):
+            return found, False
         if found := await self._async_read(home, text):
             return found, False
         if home.look:
@@ -714,6 +719,9 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             return "I can't wait for the weather, so I haven't changed anything.", False
         nothing = None
         picked = await self._async_pick(home, text, here)
+        names = [action.get("device") for action in picked]
+        if found := self._levels(home, text, [d for d in things if d.name in names]):
+            return found, False
         if picked and not has_more_parts(text):
             outcome = await async_run(
                 self.hass, home, picked, text, user_input.context, here
@@ -909,6 +917,17 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         states = [s for r in readings if (s := self.hass.states.get(r.entity_id))]
         home.show(states)
         return say_each(self.hass, states, asked.thing)
+
+    def _levels(self, home: Home, text: str, named: list[Device]) -> str:
+        """Say how full something is, from the sensors that its device has for that."""
+        if not (named and FULL.search(text)):
+            return ""
+        owners = [device.entity_id for device in named]
+        states = levels_of(self.hass, home, owners)
+        home.show(states)
+        things = {r.entity_id: r.thing for r in home.readings}
+        thing = things[states[0].entity_id] if states else ""
+        return say_each(self.hass, states, thing)
 
     async def _async_pick(
         self, home: Home, text: str, here: str | None

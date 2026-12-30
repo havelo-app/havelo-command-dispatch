@@ -260,7 +260,7 @@
   "x": true,
   "attrs": {
    "device_class": "temperature",
-   "unit_of_measurement": "°F"
+   "unit_of_measurement": "\u00b0F"
   },
   "seg": false,
   "device": "2024 Cadillac Lyriq"
@@ -360,7 +360,7 @@
   "x": true,
   "attrs": {
    "device_class": "temperature",
-   "unit_of_measurement": "°F"
+   "unit_of_measurement": "\u00b0F"
   },
   "seg": false,
   "device": "2024 Cadillac Lyriq"
@@ -514,7 +514,7 @@
   "x": true,
   "attrs": {
    "device_class": "temperature",
-   "unit_of_measurement": "°F"
+   "unit_of_measurement": "\u00b0F"
   },
   "seg": false,
   "device": "Galaxy S26"
@@ -581,7 +581,7 @@
   "x": true,
   "attrs": {
    "device_class": "temperature",
-   "unit_of_measurement": "°F"
+   "unit_of_measurement": "\u00b0F"
   },
   "seg": false,
   "device": "Galaxy Tab S11"
@@ -628,17 +628,41 @@
   "device": "Doorbell"
  },
  {
-  "id": "sensor.litter_box_waste_drawer",
-  "domain": "sensor",
-  "name": "Litter Box Waste drawer",
+  "id": "vacuum.upstairs_bathroom_litter_box",
+  "domain": "vacuum",
+  "name": "Upstairs Bathroom Litter box",
   "area": null,
-  "state": "30",
+  "state": "docked",
+  "x": true,
+  "attrs": {},
+  "seg": false,
+  "device": "Upstairs Bathroom"
+ },
+ {
+  "id": "sensor.upstairs_bathroom_litter_level",
+  "domain": "sensor",
+  "name": "Upstairs Bathroom Litter level",
+  "area": null,
+  "state": "90",
   "x": true,
   "attrs": {
    "unit_of_measurement": "%"
   },
   "seg": false,
-  "device": "Litter Box"
+  "device": "Upstairs Bathroom"
+ },
+ {
+  "id": "sensor.upstairs_bathroom_waste_drawer",
+  "domain": "sensor",
+  "name": "Upstairs Bathroom Waste drawer",
+  "area": null,
+  "state": "43",
+  "x": true,
+  "attrs": {
+   "unit_of_measurement": "%"
+  },
+  "seg": false,
+  "device": "Upstairs Bathroom"
  },
  {
   "id": "sensor.den_remote_battery",

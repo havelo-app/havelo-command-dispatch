@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from homeassistant.components.sensor import SensorDeviceClass, async_rounded_state
@@ -82,6 +83,11 @@ MOST_AT_ONCE = 4
 LOW_BATTERY = 20
 LOW = re.compile(
     r"\b(low|empty|dead|dying|flat|charging|charge|replac\w+)\b", re.IGNORECASE
+)
+FULL = re.compile(
+    r"\bhow (full|empty)\b|\b(is|are)\b.*\b(full|empty)\b"
+    r"|\bneeds? (emptying|refilling|a refill|to be (emptied|refilled))\b",
+    re.IGNORECASE,
 )
 # More than any car has, and still quick to read for the AI.
 MOST_TO_PICK_FROM = 40
@@ -232,6 +238,27 @@ def find(home: Home, text: str, thing: str = "") -> Asked | None:
     whole = len(found) == 1 and found[0].thing == found[0].name and most > 1
     sure = most > 1 or bool(thing)
     return Asked(owner, found[:MOST_TO_PICK_FROM], top > 0 or whole, sure)
+
+
+def levels_of(hass: HomeAssistant, home: Home, owners: Iterable[str]) -> list[State]:
+    """Return how full something is: a litter box has its litter and its waste."""
+    entities = er.async_get(hass)
+
+    def device_of(entity_id: str) -> str | None:
+        entry = entities.async_get(entity_id)
+        return entry.device_id if entry else None
+
+    things = {device_of(entity_id) for entity_id in owners} - {None}
+    found = [
+        state
+        for reading in home.readings
+        # A battery says how charged it is, and has its own kind.
+        if reading.unit == "%" and not reading.kind
+        if not SETTINGS & set(words(reading.name))
+        if device_of(reading.entity_id) in things
+        if (state := hass.states.get(reading.entity_id))
+    ]
+    return found if len(found) <= MOST_AT_ONCE else []
 
 
 def as_it_is(
