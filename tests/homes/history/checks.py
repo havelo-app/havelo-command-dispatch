@@ -45,6 +45,10 @@ CHECKS = {
     "did the den window open yesterday": is_said(
         "Yes, at 4:05 PM, for 7 hours 55 minutes."
     ),
+    "how long was the garage open yesterday and how cold did the nursery get last night": (
+        says("1 hour 24 minutes, in three", "down to 66.4 °F at 10:15 PM")
+    ),
+    "what's the highest temperature in the nursery this week": says(r"73\.5 °F"),
     "what's the high on friday": lambda c, s: not c and "got up" not in s,
     "which doors opened yesterday": says("Front Door opened 4 times", "Garage Door"),
     "were any lights on last night": says("Porch Light was on", "Closet Light was on"),
@@ -52,6 +56,31 @@ CHECKS = {
         "Porch Light was on for 5 hours", "Closet Light was on for 1 hour 30 minutes"
     ),
     "how long was the front door unlocked yesterday": says("7 minutes, in two"),
+    "how humid was the basement this past week": is_said(
+        "Between 51% and 70%, and 61% on average."
+    ),
+    "what was the average humidity in the basement this week": says("61% on average"),
+    "how cold did the nursery get last night": is_said(
+        "It got down to 66.4 °F at 10:15 PM."
+    ),
+    "when was the nursery warmest this week": says(r"73\.5 °F on \w+ at 3:20 PM"),
+    "did it get above 80 in the nursery this week": says(r"^No, it got up to 73\.5"),
+    "did the freezer go above 10 degrees yesterday": says(r"^Yes, it got up to 14\.5"),
+    "how cold did it get last night": says(r"^It got down to 24 °F outside at 9:01 PM"),
+    "how cold did the den get yesterday": says(r"^It got down to 66 °F"),
+    "what was the humidity in the nursery and the basement yesterday": says(
+        "The Basement was between 57%", "The Nursery was between 42%"
+    ),
+    "did it get above 70 in the nursery and the den yesterday": says(
+        r"[Tt]he Nursery got up to", r"[Tt]he Den got up to"
+    ),
+    "how much energy did the dryer use this past week": says(
+        r"^9\.4 kWh, more than half of it on \w+\.$"
+    ),
+    "how much power did the dryer use yesterday": is_said("1.6 kWh."),
+    # Without the statistics that Home Assistant makes of other meters.
+    "how much energy did the washer use this past week": says(r"^0\.7 kWh"),
+    "was the dryer running yesterday": says("^I can only tell how things are now"),
     "is the back door open": is_said("Back Door is closed."),
     "turn on the porch light and tell me how long the garage was open yesterday": (
         lambda c, s: list(c) == ["light.porch"] and "1 hour 24 minutes" in s

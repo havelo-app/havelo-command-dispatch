@@ -623,7 +623,7 @@ class Others:
             if state.state not in DEAD
         )
 
-    def _room_reading(self, room: str, measure: str) -> tuple[str, list[State]] | None:
+    def room_reading(self, room: str, measure: str) -> tuple[str, list[State]] | None:
         """Return a room's temperature or humidity, and what measured it."""
 
         def number(entity_id: str | None) -> float | None:
@@ -832,9 +832,9 @@ class Others:
             measure in ("humidity", "air quality")
             and rooms_asked
             and not {"humid", "humidity", "damp", "dry", "co2"} & set(words(self.text))
-            and not any(self._room_reading(room, measure) for room in rooms_asked)
+            and not any(self.room_reading(room, measure) for room in rooms_asked)
             and not self._has_sensor(measure)
-            and any(self._room_reading(room, "temperature") for room in rooms_asked)
+            and any(self.room_reading(room, "temperature") for room in rooms_asked)
         ):
             measure = "temperature"
         if (
@@ -845,7 +845,7 @@ class Others:
             unit = "°" if measure == "temperature" else "% humidity"
             readings = []
             for room in rooms_asked:
-                if reading := self._room_reading(room, measure):
+                if reading := self.room_reading(room, measure):
                     readings.append(f"{reading[0]}{unit} in {the([room])}")
                     self.home.show(reading[1])
             if readings:

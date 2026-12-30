@@ -10,6 +10,9 @@ from homeassistant.core import State
 from homeassistant.util import dt as dt_util
 
 sys.path.insert(0, "/config")
+from custom_components.havelo_command_dispatch.looking_back import (  # noqa: E402
+    sum_up,
+)
 from custom_components.havelo_command_dispatch.over_time import (  # noqa: E402
     ask,
     find_times,
@@ -175,6 +178,12 @@ for name, (rows, restarts, count, hours) in TIMES.items():
     if not good:
         print("FAIL", name, "|", len(found), "times,", total, "hours")
 
+# An hour at 60 and three at 80 are 75 on average, however often each was stored.
+points = [(ago(4), 60.0), (ago(3), 80.0), (ago(1), 80.0), (ago(0.5), 80.0)]
+right += (good := round(sum_up(points, NOW).average) == 75)
+if not good:
+    print("FAIL", "average", sum_up(points, NOW))
+
 dt_util.set_default_time_zone(dt_util.get_time_zone("America/Chicago"))
 TUESDAY = datetime(2026, 12, 29, 14, 30, tzinfo=dt_util.get_default_time_zone())
 # What is left of a question on that afternoon, with the first and the last moment.
@@ -230,6 +239,6 @@ for text, wanted in DATES.items():
     right += (good := got == wanted and whole)
     if not good:
         print("FAIL", text, "|", got, "not", wanted, "|", asked and asked.about)
-total = len(CASES) + len(TEXTS) + len(WANTED) + len(TIMES) + len(DATES)
+total = len(CASES) + len(TEXTS) + len(WANTED) + len(TIMES) + 1 + len(DATES)
 print(f"=== {right} of {total} about the past")
 sys.exit(right != total)

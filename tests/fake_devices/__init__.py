@@ -61,6 +61,40 @@ def past(e):
             )
 
 
+def import_totals(hass, e):
+    """Store the total of each hour, as Home Assistant does for the Energy dashboard."""
+    from homeassistant.components.recorder.models import StatisticMeanType
+    from homeassistant.components.recorder.statistics import async_import_statistics
+
+    rows = [(then, float(state)) for state, then, *_ in past(e)]
+    hour = int(rows[0][0] // 3600)
+    stats, last = [], int(time.time() // 3600)
+    while hour < last:
+        value = [value for then, value in rows if then < (hour + 1) * 3600][-1]
+        # From zero now, where its own statistics begin.
+        stats.append(
+            {
+                "start": dt_util.utc_from_timestamp(hour * 3600),
+                "state": value,
+                "sum": value - float(e["state"]),
+            }
+        )
+        hour += 1
+    async_import_statistics(
+        hass,
+        {
+            "mean_type": StatisticMeanType.NONE,
+            "has_sum": True,
+            "name": None,
+            "source": "recorder",
+            "statistic_id": e["id"],
+            "unit_class": "energy",
+            "unit_of_measurement": e["attrs"]["unit_of_measurement"],
+        },
+        stats,
+    )
+
+
 def is_seg(e):
     return e["seg"]
 
@@ -121,6 +155,9 @@ async def async_setup(hass, config):
         began = [then for e in d for _, then, *_ in past(e)]
         if began:
             get_instance(hass).states_manager._oldest_ts = min(began)
+        for e in d:
+            if "state_class" in e["attrs"] and e.get("history"):
+                import_totals(hass, e)
         # Sensors that share a name up to "Temperature" or "Humidity" are one device,
         # and so is everything with the same "device".
         from homeassistant.helpers import device_registry as dr

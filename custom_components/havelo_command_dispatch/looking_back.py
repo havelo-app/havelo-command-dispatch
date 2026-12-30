@@ -1,24 +1,35 @@
 """Sentences about the past."""
 
 from collections import Counter
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from itertools import pairwise
 
 from homeassistant.core import HomeAssistant, State
 from homeassistant.util import dt as dt_util
 
 from .home import Home
 from .over_time import (
+    ADDS_UP,
+    AVERAGE,
+    HIGH,
     HOW_LONG,
     HOW_OFTEN,
+    LIMIT,
+    LOW,
     STATE_IS,
     WHAT,
     WHEN,
     Asked,
+    Points,
+    Source,
     Time,
+    async_read,
     async_read_times,
+    look_up_numbers,
+    look_up_totals,
 )
-from .past import Verb, called, say_name, verbs_of, wants_on
+from .past import NOT_KEPT, Verb, called, say_name, verbs_of, wants_on
 from .periods import Period, on_day, past_period, say_date, say_length
 
 COUNTED = "no one two three four five six seven eight nine ten".split()
@@ -168,6 +179,144 @@ def _join(parts: list[str]) -> str:
     return " and ".join(filter(None, (", ".join(parts[:-1]), parts[-1])))
 
 
+@dataclass(frozen=True)
+class Numbers:
+    """What a sensor did over a period."""
+
+    points: Points
+    low: tuple[datetime, float]
+    high: tuple[datetime, float]
+    average: float
+
+
+def sum_up(points: Points, end: datetime) -> Numbers | None:
+    """Find the lowest, the highest and the average, by how long each lasted."""
+    known = [(when, value) for when, value in points if value is not None]
+    if not known:
+        return None
+    weights = total = 0.0
+    for (when, value), (until, _) in pairwise([*points, (end, None)]):
+        if value is not None:
+            lasted = max((until - when).total_seconds(), 0)
+            weights += lasted
+            total += value * lasted
+    average = total / weights if weights else known[-1][1]
+    low = min(known, key=lambda point: point[1])
+    return Numbers(points, low, max(known, key=lambda point: point[1]), average)
+
+
+def _round(value: float, unit: str) -> float:
+    return round(value, 0 if unit == "%" or abs(value) >= 1000 else 1)
+
+
+def _bare(value: float, unit: str) -> str:
+    return f"{_round(value, unit):,.1f}".removesuffix(".0")
+
+
+def _amount(value: float, unit: str) -> str:
+    return f"{_bare(value, unit)}{unit if unit == '%' else f' {unit}' if unit else ''}"
+
+
+def say_numbers(
+    asked: Asked, period: Period, source: Source, found: Numbers, name: str
+) -> str:
+    """Answer a question about how high or low something was."""
+    now, unit, place = dt_util.now(), source.unit, source.place
+    subject = name or "it"
+    start = f"{_capital(subject)} "
+
+    def extreme(way: str, point: tuple[datetime, float]) -> str:
+        when = _moment(point[0], period, now)
+        return f"{way} to {_amount(point[1], unit)}{place} {when}"
+
+    if period.at:
+        at = dt_util.as_utc(period.at)
+        before = [value for when, value in found.points if when <= at]
+        if not before or before[-1] is None:
+            return "I don't have a reading from then."
+        return f"{start}was {_amount(before[-1], unit)}{place} at {_clock(at)}."
+    limit = LIMIT.search(asked.about)
+    if limit and asked.says(HOW_LONG):
+        below = limit["how"].lower() in ("below", "under")
+        value, end = float(limit["number"]), dt_util.as_utc(period.end)
+        lasted = sum(
+            (
+                until - when
+                for (when, one), (until, _) in pairwise([*found.points, (end, None)])
+                if one is not None and (one < value if below else one > value)
+            ),
+            timedelta(),
+        )
+        long = f"for {say_length(lasted)}" if lasted else f"never {period.said}"
+        if name:
+            return f"{start}was {long}."
+        return f"{_capital(long.removeprefix('for '))}{' in total' if lasted else ''}."
+    got_up = extreme("got up", found.high)
+    got_down = extreme("got down", found.low)
+    if limit:
+        value = float(limit["number"])
+        if limit["how"].lower() in ("below", "under"):
+            yes = found.low[1] < value
+            return f"{'Yes' if yes else 'No'}, {subject} {got_down}."
+        yes = found.high[1] > value or (
+            found.high[1] == value and limit["how"].lower() not in ("above", "over")
+        )
+        return f"{'Yes' if yes else 'No'}, {subject} {got_up}."
+    low, high = _bare(found.low[1], unit), _bare(found.high[1], unit)
+    if low == high:
+        return f"{start}stayed at {_amount(found.high[1], unit)}{place}."
+    if asked.says(AVERAGE):
+        return f"{start}was {_amount(found.average, unit)}{place} on average."
+    if asked.says(HIGH):
+        return f"{start}{got_up}."
+    if asked.says(LOW):
+        return f"{start}{got_down}."
+    first = f"{low}%" if unit == "%" else low
+    middle = _amount(found.average, unit)
+    between = f"between {first} and {_amount(found.high[1], unit)}{place}"
+    was = f"{start}was {between}" if name else _capital(between)
+    return f"{was}, and {middle} on average."
+
+
+def say_total(
+    period: Period, unit: str, bars: list[tuple[datetime, float]], name: str
+) -> str:
+    """Say how much was used, and on which day the most."""
+    now, total = dt_util.now(), sum(amount for _, amount in bars)
+    said = f"{f'{_capital(name)} used ' if name else ''}{_amount(total, unit)}"
+    if not round(total, 2):
+        return (
+            f"{f'{_capital(name)} used nothing' if name else 'Nothing'} {period.said}."
+        )
+    if period.is_long and len(bars) > 1:
+        day, most = max(bars, key=lambda bar: bar[1])
+        when = on_day(dt_util.as_local(day), now)
+        if most > total * 0.9:
+            return f"{said}, almost all of it {when}."
+        if most > total / 2:
+            return f"{said}, more than half of it {when}."
+        return f"{said}, the most {when}."
+    return f"{said}."
+
+
+def _bars(hours: dict[datetime, float], period: Period) -> list[tuple[datetime, float]]:
+    """Add the hours up by day, or keep them for a single day."""
+    bars: list[tuple[datetime, float]] = []
+    start = dt_util.as_local(period.start).replace(minute=0, second=0, microsecond=0)
+    if period.is_long:
+        start = dt_util.start_of_local_day(start)
+    while start < period.end:
+        end = (
+            dt_util.start_of_local_day(start.date() + timedelta(days=1))
+            if period.is_long
+            else start + timedelta(hours=1)
+        )
+        used = [amount for when, amount in hours.items() if start <= when < end]
+        bars.append((start, round(sum(used), 3)))
+        start = end
+    return bars
+
+
 def _cut_off(period: Period, since: datetime) -> str:
     """Say how far back the history goes, if that isn't far enough."""
     if since <= period.start + timedelta(hours=1):
@@ -264,3 +413,36 @@ def _say_several(
     if (more := len(did) - MOST_NAMED) > 0:
         parts.append(f"{more} more did too")
     return f"{', '.join(parts[:-1])} and {parts[-1]}."
+
+
+async def async_answer_number(
+    hass: HomeAssistant, home: Home, asked: Asked, source: Source, alone: bool
+) -> str:
+    """Answer about a sensor with a number: how high, how low or how much."""
+    now, state = dt_util.now(), source.state
+    period = asked.period or past_period("past 24 hours", now)[0]
+    name = source.place or called(home, state, asked.text) or home.rooms_in(asked.text)
+    name = "" if name and alone else source.room or state.name
+    adds_up = state.attributes.get("device_class") in ADDS_UP
+    if adds_up and not (asked.says(HIGH) or asked.says(LOW) or asked.says(AVERAGE)):
+        read = await async_read(hass, look_up_totals, state.entity_id, source, period)
+        if isinstance(read, str):
+            return read
+        hours, since = read
+        if hours is None or since >= period.end:
+            return _cut_off(period, since) or NOT_KEPT
+        bars = _bars(hours, period)
+        return _with(
+            say_total(period, source.unit, bars, name), _cut_off(period, since)
+        )
+    read = await async_read(hass, look_up_numbers, state.entity_id, source, period)
+    if isinstance(read, str):
+        return read
+    points, since = read
+    found = sum_up(points, dt_util.as_utc(period.end))
+    if not found or since >= period.end:
+        return _cut_off(period, since) or NOT_KEPT
+    said = say_numbers(asked, period, source, found, name)
+    if not asked.period:
+        said = f"{said.removesuffix('.')} {period.said}."
+    return _with(said, _cut_off(period, since))

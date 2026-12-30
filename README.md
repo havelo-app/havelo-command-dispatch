@@ -58,6 +58,8 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **When did the smoke detector last go off** | Says when, and for how long |
 | **How long was the garage open yesterday** | Adds up the times it was open |
 | **How often did the front door open this past week** | Counts them, and says which day had the most |
+| **How cold did the nursery get last night** | Says the lowest temperature, and when |
+| **How much energy did the dryer use this week** | Adds it up, and says if one day stands out |
 | **Am I free tomorrow afternoon** | Lists what's on your calendars then |
 | **Set the thermostat to 72** | Asks which one, if there are several |
 
@@ -90,7 +92,7 @@ These are in Home Assistant.
 
 Home Assistant doesn't expose calendars, weather services and many sensors by default. Expose the ones you want to ask about.
 
-Questions about the past go back as far as Home Assistant's history, which is 10 days unless you change it.
+Questions about the past go back as far as Home Assistant's history, which is 10 days unless you change it. Energy, gas and water go back further, because Home Assistant keeps those totals.
 
 Other assistants can still move a door that's exposed. To prevent that, don't expose it.
 

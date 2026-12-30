@@ -4,7 +4,7 @@ import json
 import logging
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import Any
 
@@ -95,11 +95,23 @@ from .forms import (
     which_schema,
 )
 from .home import COMMON, KINDS, Device, Home, words
-from .looking_back import async_answer_times
+from .looking_back import async_answer_number, async_answer_times
 from .ollama import NonsenseError, async_chat, async_unload
-from .others import about_music, busy_players, is_tv, join
-from .over_time import Asked, ask, questions
-from .past import asks_past, async_add_time, show_locks
+from .others import Others, about_music, busy_players, is_tv, join, the
+from .over_time import (
+    Asked,
+    Source,
+    ask,
+    asks_number,
+    from_device,
+    is_about_nothing,
+    measure_of,
+    measure_of_room,
+    questions,
+    source_elsewhere,
+    source_of,
+)
+from .past import ONLY_NOW, asks_past, async_add_time, show_locks
 from .readings import (
     ALARM,
     LOW,
@@ -569,11 +581,30 @@ class CommandDispatchAgent(conversation.ConversationEntity):
     ) -> tuple[str, bool]:
         """Answer how something was, from its history."""
         text = asked.about
-        speech = show_locks(self.hass, home, text)
-        if not speech:
-            speech, asks = await self._async_act(home, text, user_input)
-            if asks:
-                return speech, True
+        speech, sources = "", self._sources(home, text, user_input)
+        if not sources:
+            speech = show_locks(self.hass, home, text)
+            if not speech:
+                speech, asks = await self._async_act(home, text, user_input)
+                if asks:
+                    return speech, True
+            states = list((home.shown or home.among).values())
+            sources = [found for s in states if (found := source_of(s))]
+            if not sources and (measure := measure_of(text)):
+                found = (from_device(self.hass, state, measure) for state in states)
+                sources = [source for source in found if source]
+        if sources and not asks_number(asked):
+            return f"{ONLY_NOW} {speech}", False
+        if sources:
+            home.shown = {}
+            home.show(s.state for s in sources if s.state.domain != "weather")
+            said = [
+                await async_answer_number(
+                    self.hass, home, asked, source, len(sources) == 1
+                )
+                for source in sources[:MOST_AT_ONCE]
+            ]
+            return " ".join(said), False
         states = list((home.among | home.shown).values())
         if not states:
             return speech, False
@@ -581,6 +612,33 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         if not said:
             said = await async_add_time(self.hass, home, asked.text, speech)
         return said, False
+
+    def _sources(
+        self, home: Home, text: str, user_input: conversation.ConversationInput
+    ) -> list[Source]:
+        """Find a room's own sensor, or the weather outside, without the AI."""
+        here = self._room_of(user_input)
+        rooms = home.rooms_in(text) or ([here] if here and HERE.search(text) else [])
+        if not (measure := (measure_of_room if rooms else measure_of)(text)):
+            return []
+        if not rooms:
+            if not is_about_nothing(text):
+                return []
+            source = source_elsewhere(self.hass, home, text, measure)
+            return [source] if source else []
+        others = Others(
+            self.hass, home, {"do": "check"}, text, user_input.context, here
+        )
+        found = [
+            (room, reading[1][0])
+            for room in rooms
+            if (reading := others.room_reading(room, measure)) and reading[1]
+        ]
+        return [
+            replace(source, room=the([room]))
+            for room, state in found
+            if (source := source_of(state) or from_device(self.hass, state, measure))
+        ]
 
     async def _async_act(
         self, home: Home, text: str, user_input: conversation.ConversationInput
