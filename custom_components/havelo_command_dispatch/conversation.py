@@ -49,6 +49,7 @@ from .forms import (
     DOWN,
     FITS,
     FITTING,
+    HAPPENED,
     MEANS,
     NO_ROOM,
     NONE_OF_THESE,
@@ -99,7 +100,6 @@ from .forms import (
     which_schema,
 )
 from .happened import (
-    HAPPENED,
     UNSURE,
     Teller,
     async_find_trip,
@@ -660,8 +660,9 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 speech, asks = await self._async_act(home, text, user_input)
                 if asks:
                     return speech, True
-                if home.missed:
-                    home.missed = replace(home.missed, period=asked.period)
+                if missed := home.missed:
+                    away = missed.away and replace(missed.away, day=asked.period)
+                    home.missed = replace(missed, period=asked.period, away=away)
                 if home.look or home.missed:
                     return await self._async_watch(home, asked.text, speech), False
             states = list((home.shown or home.among).values())

@@ -15,7 +15,7 @@ from homeassistant.helpers.group import get_group_entities
 from homeassistant.util import dt as dt_util
 
 from .cameras import PERSON, VEHICLE, Camera, Look
-from .forms import OVERNIGHT, WHILE_AWAY
+from .forms import HAPPENED, OVERNIGHT, WHILE_AWAY
 from .home import ALARMS, COMMON, DOORS, GENERIC, OPENINGS, Home, words
 from .looking_back import at_moment, draw_times, say_cut_off, say_did, say_often
 from .others import join
@@ -41,12 +41,6 @@ from .watching import (
     together,
 )
 
-# Only a shortcut past the AI, which finds the other ways to ask.
-HAPPENED = re.compile(
-    r"\b(happen\w*|miss(ed)?|(going|went|gone) on|(catch|caught|fill) (me|us) (up|in)"
-    r"|recap|rundown|summary|eventful)\b",
-    re.IGNORECASE,
-)
 # "What's going on" is about now, and "what's going on this weekend" about plans.
 IS_PAST = re.compile(
     r"\b(happened|miss(ed)?|went|gone|did|was|were|been|(catch|caught|fill) (me|us) (up|in)"
@@ -248,11 +242,13 @@ def without_trip(text: str, now: datetime) -> tuple[str, Away | None]:
 def guess_missed(home: Home, text: str, now: datetime, when: str) -> Missed:
     """Return what the AI made of it. The words themselves come first."""
     missed, _ = _read(home, text, now)
-    if missed.away or missed.period:
+    if missed.away:
         return missed
     if when == WHILE_AWAY:
         mine = MINE.search(text) and not OURS.search(text)
-        return replace(missed, away=Away(bool(mine)))
+        return replace(missed, away=Away(bool(mine), missed.period))
+    if missed.period:
+        return missed
     said = {OVERNIGHT: "last night", "this week": "past week"}.get(when, when)
     return replace(missed, period=past_period(said, now)[0])
 

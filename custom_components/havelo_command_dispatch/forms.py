@@ -4,8 +4,11 @@ import re
 from itertools import pairwise
 from typing import Any
 
+from homeassistant.util import dt as dt_util
+
 from .cameras import SEES
 from .home import COMMON, KINDS, Device, Home, words
+from .periods import past_period
 from .weather import ABOUT, WHEN
 
 CHAT = "chat"
@@ -369,6 +372,8 @@ EVERY_CAMERA, NO_CAMERA, LIVE = "every camera", "no such camera", "live view"
 # When something happened, for the AI to choose from.
 WHILE_AWAY, OVERNIGHT = "while away", "overnight"
 SPANS = (WHILE_AWAY, OVERNIGHT, "today", "yesterday", "this week")
+# All that is left to choose once they named a day.
+DATED = (WHILE_AWAY, "that day")
 SHOWS = re.compile(
     r"\b(show|see|look\w*|view|watch|peek|pull up|(going|happening) (on|in|at|out))\b",
     re.IGNORECASE,
@@ -428,6 +433,12 @@ AHEAD = re.compile(
     re.IGNORECASE,
 )
 
+# Only a shortcut past the AI, which finds the other ways to ask.
+HAPPENED = re.compile(
+    r"\b(happen\w*|miss(ed)?|(going|went|gone) on|(catch|caught|fill) (me|us) (up|in)"
+    r"|recap|rundown|summary|eventful)\b",
+    re.IGNORECASE,
+)
 # "Overnight" and "this morning" can be behind or ahead.
 LOOKS_BACK = re.compile(
     r"^(?!.*\b(tomorrow|tonight|later|next|will|won['’]?t|going to|gonna)\b)"
@@ -932,6 +943,8 @@ def needs_wide(home: Home, text: str) -> bool:
         return True
     if may_ask_camera(home, text) and SHOWS.search(text):
         return True
+    if may_ask_activity(home, text) and HAPPENED.search(text):
+        return True
     return bool(kinds_in(text) & set(MORE.values())) or bool(
         QUESTION.search(text) and READING.search(text) and not kinds_in(text)
     )
@@ -1245,7 +1258,8 @@ def schema(home: Home, text: str, wide: bool) -> dict[str, Any]:
             required=("cameras", "about"),
         )
     if wide and may_ask_activity(home, text):
-        form([ACTIVITY], ["check"], {"when": _choice(*SPANS)}, required=("when",))
+        spans = DATED if past_period(text, dt_util.now())[0] else SPANS
+        form([ACTIVITY], ["check"], {"when": _choice(*spans)}, required=("when",))
     if wide:
         form([CHAT], ["answer", "not possible"], {})
     else:

@@ -38,6 +38,9 @@ CHECKS = {
     "what happened while we were out yesterday": is_said(OUT),
     "What happened yesterday, while we were out?": is_said(OUT),
     "what happened while I was out yesterday": is_said(OUT.replace("twice", "3 times")),
+    "what happened yesterday from when I left until I came back": is_said(
+        OUT.replace("twice", "3 times")
+    ),
     "what happened while I was out two days ago": says(
         r"^Nobody came by while you were out on \w+, and no door or window opened\.$"
     ),
