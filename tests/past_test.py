@@ -215,6 +215,7 @@ WHILE_OUT = {
     "while we were gone did the gate open": ("did the gate open", False),
     "was it quiet while we were at my sister's": ("was it quiet", False),
     "what went on during the time I was at the gym": ("what went on", True),
+    "what happened while you were out": ("what happened", False),
     # About being back, or someone else.
     "what happened since I got home": ("", False),
     "what happened while the kids were home": ("", False),

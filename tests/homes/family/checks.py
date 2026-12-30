@@ -37,6 +37,8 @@ CHECKS = {
     # On a day that they name, that is every time they were out.
     "what happened while we were out yesterday": is_said(OUT),
     "What happened yesterday, while we were out?": is_said(OUT),
+    # What speech-to-text makes of "we".
+    "What happened while you were out yesterday?": is_said(OUT),
     "what happened while I was out yesterday": is_said(OUT.replace("twice", "3 times")),
     "what happened yesterday from when I left until I came back": is_said(
         OUT.replace("twice", "3 times")

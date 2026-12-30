@@ -60,7 +60,8 @@ PLAIN = set(
 )
 AWAY = re.compile(
     r"\b(?:while|when|since|after|(?:(?:during|in) )?the time(?: that)?)"
-    r" (?:(?P<who>i|we|everyone|everybody)"
+    # Speech-to-text often hears "we" as "you".
+    r" (?:(?P<who>i|we|you|everyone|everybody)"
     r"(?:['’](?:ve|re|m|d|s))? (?:\w+ ){0,2}?"
     r"(?:out|away|gone|left|(?:not|\w+n['’]?t) (?:home|here|in)|on (?:vacation|holiday)"
     r"|at (?:work|school|(?:the|a|my|our|his|her|their) \w+(?:['’]s)?))\b"
@@ -69,7 +70,8 @@ AWAY = re.compile(
     re.IGNORECASE,
 )
 ASLEEP = re.compile(
-    r"\b(?:while|when|since|after) (?:i|we|everyone|everybody)(?:['’]re)? (?:\w+ ){0,2}?"
+    r"\b(?:while|when|since|after) (?:i|we|you|everyone|everybody)(?:['’]re)?"
+    r" (?:\w+ ){0,2}?"
     r"(?:asleep|sleeping|slept|in bed|went to (?:bed|sleep))\b",
     re.IGNORECASE,
 )
