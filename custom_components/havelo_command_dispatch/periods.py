@@ -20,6 +20,8 @@ ORDINALS = (
 # The first and last hour of each part, counted from midnight.
 PARTS = {"morning": (4, 12), "afternoon": (12, 18), "evening": (17, 24)}
 NIGHT = (20, 32)
+# Until then, who is still up means the day before.
+DAWN = 5
 _PART = r"(?P<part>morning|afternoon|evening|night)"
 _WEEKDAY = rf"(?P<weekday>{'|'.join(WEEKDAYS)})s?"
 _MONTH = "|".join(rf"{month[:3]}(?:{month[3:]})?" for month in MONTHS)
@@ -199,11 +201,12 @@ def _read(name: str, found: re.Match[str], now: datetime) -> Period | None:
             if day == "last":
                 return _part_of(now, 1, part)
             if day == "this":
-                return _part_of(now, 0, part)
+                this = _part_of(now, 0, part)
+                is_ahead = this.start >= now and now.hour < DAWN
+                return _part_of(now, 1, part) if is_ahead else this
             return _part_of(now, (today - WEEKDAYS.index(day)) % 7 or 7, part)
         case "tonight":
-            # After midnight, tonight began yesterday.
-            return _part_of(now, int(now.hour < 5), "evening")
+            return _part_of(now, int(now.hour < DAWN), "evening")
         case "night":
             return _part_of(now, 1, "night")
         case "ago":

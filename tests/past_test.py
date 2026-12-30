@@ -226,8 +226,32 @@ DATES = {
     "how much did it rain yesterday": None,
     "turn off the lights": None,
 }
-for text, wanted in DATES.items():
-    asked = ask(text, TUESDAY)
+# Just after midnight, the parts of the day are still those of the day before.
+MIDNIGHT = datetime(2026, 12, 30, 0, 3, tzinfo=dt_util.get_default_time_zone())
+LATE = {
+    "did the gate open this morning": ("29 04:00", "29 12:00"),
+    "how often did the gate open this afternoon": ("29 12:00", "29 18:00"),
+    "did the gate open this evening": ("29 17:00", "30 00:00"),
+    "did the gate open tonight": ("29 17:00", "30 00:00"),
+    "did the gate open after 10 this morning": ("29 10:00", "29 12:00"),
+    "did the gate open today": ("30 00:00", "30 00:03"),
+    "did the gate open yesterday": ("29 00:00", "30 00:00"),
+    "what's the high this afternoon": None,
+    "how cold will it get this morning": None,
+}
+EARLY = datetime(2026, 12, 30, 9, 0, tzinfo=dt_util.get_default_time_zone())
+MORNING = {
+    "did the gate open this morning": ("30 04:00", "30 09:00"),
+    # Nothing can have happened then yet.
+    "did the gate open this afternoon": None,
+}
+QUESTIONS = [
+    (text, wanted, now)
+    for dates, now in ((DATES, TUESDAY), (LATE, MIDNIGHT), (MORNING, EARLY))
+    for text, wanted in dates.items()
+]
+for text, wanted, now in QUESTIONS:
+    asked = ask(text, now)
     period = asked and asked.period
     got = period and tuple(f"{at:%d %H:%M}" for at in (period.start, period.end))
     whole = not asked or all(
@@ -239,6 +263,6 @@ for text, wanted in DATES.items():
     right += (good := got == wanted and whole)
     if not good:
         print("FAIL", text, "|", got, "not", wanted, "|", asked and asked.about)
-total = len(CASES) + len(TEXTS) + len(WANTED) + len(TIMES) + 1 + len(DATES)
+total = len(CASES) + len(TEXTS) + len(WANTED) + len(TIMES) + 1 + len(QUESTIONS)
 print(f"=== {right} of {total} about the past")
 sys.exit(right != total)
