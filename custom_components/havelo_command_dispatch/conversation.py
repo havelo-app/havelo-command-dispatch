@@ -367,6 +367,20 @@ def _the(place: str) -> str:
     return place if place.startswith(taken) or "'" in place else f"the {place}"
 
 
+def _asks_how_it_was(home: Home, text: str, away: bool = False) -> Asked | None:
+    """Read a question about the past, unless it is something to do."""
+    does = COMMANDS.search(TELL_ME.sub("", text)) or waits(text)
+    if does and not is_question(text):
+        return None
+    return ask(
+        text,
+        dt_util.now(),
+        inside=bool(home.rooms_in(text)),
+        named=bool(find(home, text)),
+        away=away,
+    )
+
+
 def _resumes_media(text: str) -> bool:
     """Whether this only asks to go on playing what was paused."""
     return bool(
@@ -605,9 +619,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if why and (found := await self._async_reason(home, why, user_input)):
                 return found
             asks_it = is_question(text) or not COMMANDS.search(text)
-            inside = bool(home.rooms_in(text))
-            asked = ask(text, now, inside) if asks_it else None
-            if asked and not asks_calendar(text):
+            if (asked := _asks_how_it_was(home, text)) and not asks_calendar(text):
                 return await self._async_look_back(home, asked, user_input)
             past = asks_it and asks_past(text)
             # "Is it locked" isn't about whether the door is closed.
@@ -662,7 +674,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         # With a day in it, it is read like any other question about the past.
         about = about if away.day else f"{about} today"
         look = read_look(self.hass, home, about, now)
-        asked = ask(about, now, bool(home.rooms_in(about)))
+        asked = _asks_how_it_was(home, about, away=True)
         if not (look or asked):
             return None
         trip, asks = await async_find_trip(self.hass, home, away), False
@@ -1337,7 +1349,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         # It only knows the weather right now, and drops "tomorrow".
         if asks_weather(text) or asks_calendar(text) or changes_calendar(text):
             return False
-        if read_why(home, text, dt_util.now()):
+        if read_why(home, text, dt_util.now()) or _asks_how_it_was(home, text):
             return False
         if is_question(text):
             if asks_past(text) or HAPPENED.search(text) or find(home, text):

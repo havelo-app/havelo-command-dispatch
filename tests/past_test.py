@@ -292,6 +292,27 @@ DATES = {
     "which doors opened yesterday": ("28 00:00", "29 00:00"),
     "which doors are closed today": None,
     "how often does the gate open": None,
+    # The day says that it is over, whatever the verb says.
+    "how is the nursery temperature compared to the den last night": (
+        "28 20:00",
+        "29 08:00",
+    ),
+    "nursery temperature last night": ("28 20:00", "29 08:00"),
+    "show me the humidity in the den yesterday": ("28 00:00", "29 00:00"),
+    "compare the nursery and den temperatures last week": ("21 00:00", "28 00:00"),
+    "which is colder, the nursery or the den, yesterday": ("28 00:00", "29 00:00"),
+    "nursery temperature vs last night": ("28 20:00", "29 08:00"),
+    "is it warmer than last night": ("28 20:00", "29 08:00"),
+    "compare the den temperature to yesterday": ("28 00:00", "29 00:00"),
+    # These want something done, or are about now or later.
+    "make it as warm as last night": None,
+    "keep it cool like last night": None,
+    "the same temperature as last night please": None,
+    "it's colder than last night": None,
+    "how warm is the den": None,
+    "how warm is the den today": None,
+    "what's the temperature on friday": None,
+    "is tomorrow warmer than yesterday": None,
     # Not about the past, or not something that a history can tell.
     "what do we have on this weekend": None,
     "have we got anything on this week": None,

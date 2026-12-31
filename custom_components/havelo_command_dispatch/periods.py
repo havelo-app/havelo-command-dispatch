@@ -107,6 +107,12 @@ FORMS = {
     }.items()
 }
 SINCE = re.compile(r"\b(ever )?since $", re.IGNORECASE)
+# "Is it warmer than last night" and "compare it to yesterday" are also about now.
+THAN = re.compile(
+    r"(?P<by>\b(?:than|as|versus|vs\.?|compared? (?:to|with))(?: (?:it|they) (?:was|were))? )$"
+    r"|\bcompare\b.*(?P<to>\b(?:to|with) )$",
+    re.IGNORECASE,
+)
 # What says when, but not in a way that any of these can read.
 UNREAD = re.compile(
     r"(?<!long )(?<!years )(?<!year )\bago\b|\bbefore last\b|\bthe other (?:day|night|week)\b"
@@ -157,6 +163,8 @@ class Period:
     at: datetime | None = None
     # The only parts of it that count, as when they were out twice that day.
     parts: tuple[tuple[datetime, datetime], ...] = ()
+    # They compare something with how it was then.
+    than: bool = False
 
     @property
     def is_long(self) -> bool:
@@ -461,7 +469,10 @@ def past_period(text: str, now: datetime) -> tuple[Period | None, str]:
             rest = SINCE.sub("", rest)
             said = f"since {period.said.removeprefix('on ')}"
             period = Period(period.start, now, said)
-        return _narrow(period, f"{rest} {after}")
+        if than := THAN.search(rest):
+            rest = rest[: than.start("by" if than["by"] else "to")]
+        period, rest = _narrow(period, f"{rest} {after}")
+        return replace(period, than=bool(than)), rest
     # "At 3 AM" without a day is the last time it was 3 AM.
     today = Period(now - timedelta(days=1), now, "")
     if since := SINCE_TIME.search(text):

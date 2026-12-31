@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from .forms import JOINED, STARTS_ASKING
+from .forms import JOINED, STARTS_ASKING, is_question
 from .home import COMMON, Home, words
 from .past import (
     NOT_KEPT,
@@ -82,6 +82,12 @@ MEASURES = {
     ),
     "humidity": re.compile(r"\b(humid\w*|damp\w*|muggy|dry|driest)\b", re.IGNORECASE),
 }
+# Without a question, only these ask for it. "Make it warm like last night" doesn't.
+SPEAKS_OF = re.compile(
+    r"\b(temperatures?|temps?|degrees|humidity|how|difference|compar\w+|versus|vs)\b",
+    re.IGNORECASE,
+)
+COMPARES = re.compile(r"\b(compar\w+|versus|vs)\b", re.IGNORECASE)
 IT_WAS = re.compile(r"\b(did|was|has) it\b", re.IGNORECASE)
 PERCENT = re.compile(r"%|\bper ?cent\b", re.IGNORECASE)
 INSIDE = re.compile(r"\b(inside|indoors|house|home|thermostat)\b", re.IGNORECASE)
@@ -147,18 +153,39 @@ class Source:
             return None
 
 
-def ask(text: str, now: datetime, inside: bool = False) -> Asked | None:
+def _asks_reading(text: str, period: Period, named: bool) -> bool:
+    """Whether they ask for a number, in whatever words."""
+    asks = is_question(text)
+    if not (measure_of(text) or (asks and (named or TOTAL.search(text)))):
+        return False
+    if period.than and not asks:
+        # "The same temperature as last night" is something to do.
+        return bool(COMPARES.search(text))
+    return asks or bool(SPEAKS_OF.search(text))
+
+
+def ask(
+    text: str,
+    now: datetime,
+    inside: bool = False,
+    named: bool = False,
+    away: bool = False,
+) -> Asked | None:
     """Read a question about how things were, or nothing if it isn't one.
 
-    Inside means that a room is named, where no forecast can tell anything.
+    Inside means that a room is named, where no forecast can tell anything. Named
+    means that a sensor is, and away that it is about when they were out.
     """
     if NOT_THIS.search(text):
         return None
     period, about = past_period(text, now)
     often = HOW_OFTEN.search(about)
     sums_up = AVERAGE.search(about) or HIGH.search(about) or LOW.search(about)
-    over = period and sums_up and (inside or IS_OVER.search(text))
-    if not (WAS.search(about) or often or over):
+    is_over = period and (away or IS_OVER.search(text) or (inside and period.end < now))
+    over = period and sums_up and (inside or is_over)
+    # "How is the nursery compared to the den last night" says "is", but it's over.
+    reads = is_over and _asks_reading(text, period, named)
+    if not (WAS.search(about) or often or over or reads):
         return None
     if TOTAL.search(about) and not sums_up:
         about = POWER.sub("energy", about)

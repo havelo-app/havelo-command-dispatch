@@ -552,8 +552,14 @@ async def async_answer_number(
     found = sum_up(points, dt_util.as_utc(period.end))
     if not found or since >= period.end:
         return say_cut_off(period, since) or NOT_KEPT
-    said = say_numbers(asked, period, source, found, name)
-    if not asked.period:
+    current = source.read(state) if period.than else None
+    if current is not None:
+        is_now = f"{_capital(name)} is" if name else "It's"
+        is_now = f"{is_now} {_amount(current, source.unit)}{source.place} now."
+        said = f"{is_now} {say_numbers(asked, period, source, found, 'it')}"
+    else:
+        said = say_numbers(asked, period, source, found, name)
+    if not asked.period or current is not None:
         said = f"{said.removesuffix('.')} {period.said}."
     home.history += [draw_numbers(asked, source, period, found)]
     return _with(said, say_cut_off(period, since))

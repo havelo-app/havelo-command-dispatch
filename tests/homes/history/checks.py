@@ -77,6 +77,22 @@ CHECKS = {
     "did it get above 70 in the nursery and the den yesterday": says(
         r"[Tt]he Nursery got up to", r"[Tt]he Den got up to"
     ),
+    # The day says that it is over, whatever the verb says.
+    "how is the nursery temperature compared to the den temperature last night": says(
+        "The Den was between 66 and 69 °F", "The Nursery was between 66.4 and 70.8 °F"
+    ),
+    "nursery vs den temperature last night": says("The Den was", "The Nursery was"),
+    "is the nursery warmer than last night": says(
+        r"^It's 70\.6 °F now\. It was between 66\.4 and 70\.8 °F, .* last night\.$"
+    ),
+    "how's the freezer compared to yesterday": says(
+        r"^It's 0\.4 °F now\. It was between -1\.5 and 14\.5 °F"
+    ),
+    "what's the temperature in the nursery": says("71° in the Nursery"),
+    # Without a verb, the AI took these for something to do.
+    "nursery temperature last night": says("^Between 66.4 and 70.8 °F"),
+    "show me the temperature in the nursery yesterday": says("^Between 66.4 and 71.2"),
+    "make the den as warm as last night": lambda c, s: list(c) == ["climate.den"],
     "how much energy did the dryer use this past week": says(
         r"^9\.4 kWh, more than half of it on \w+\.$"
     ),
@@ -111,6 +127,15 @@ DRAWN = {
     ),
     "how cold did the nursery get last night": lambda h: (
         h[0]["marks"] == ["low"] and h[0]["low"]["value"] == 66.4
+    ),
+    # Two rooms are only drawn together when these are the same.
+    "how is the nursery temperature compared to the den temperature last night": (
+        lambda h: (
+            {one["entity_id"] for one in h}
+            == {"climate.den", "sensor.nursery_temperature"}
+            and len({(one["start"], one["end"], one["unit"]) for one in h}) == 1
+            and h[0]["label"] == "Last night"
+        )
     ),
     "how much energy did the dryer use this past week": lambda h: (
         one(h, "totals", 7)
