@@ -112,10 +112,12 @@ from .looking_back import async_answer_number, async_answer_times, async_draw_la
 from .ollama import NonsenseError, async_chat, async_unload
 from .others import Others, about_music, busy_players, is_tv, join, the
 from .over_time import (
+    OUTSIDE_AIR,
     Asked,
     Source,
     ask,
     asks_number,
+    compares_with_other,
     from_device,
     is_about_nothing,
     measure_of,
@@ -375,7 +377,7 @@ def _asks_how_it_was(home: Home, text: str, away: bool = False) -> Asked | None:
     return ask(
         text,
         dt_util.now(),
-        inside=bool(home.rooms_in(text)),
+        inside=bool(home.rooms_in(text) or home.rooms_called(text)),
         named=bool(find(home, text)),
         away=away,
     )
@@ -701,7 +703,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
     ) -> tuple[str, bool]:
         """Answer how something was, from its history."""
         text = asked.about
-        speech, sources = "", self._sources(home, text, user_input)
+        speech, (sources, missing) = "", self._sources(home, text, user_input)
         if not sources:
             speech = show_locks(self.hass, home, text)
             if not speech:
@@ -729,7 +731,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 )
                 for source in sources[:MOST_AT_ONCE]
             ]
-            return " ".join(said), False
+            return " ".join(filter(None, (*said, missing))), False
         states = list((home.among | home.shown).values())
         if not states:
             return speech, False
@@ -741,30 +743,53 @@ class CommandDispatchAgent(conversation.ConversationEntity):
 
     def _sources(
         self, home: Home, text: str, user_input: conversation.ConversationInput
-    ) -> list[Source]:
-        """Find a room's own sensor, or the weather outside, without the AI."""
+    ) -> tuple[list[Source], str]:
+        """Find a room's own sensor, or the weather outside, without the AI.
+
+        Also says which of the rooms has none.
+        """
         here = self._room_of(user_input)
-        rooms = home.rooms_in(text) or ([here] if here and HERE.search(text) else [])
-        if not (measure := (measure_of_room if rooms else measure_of)(text)):
-            return []
-        if not rooms:
-            if not is_about_nothing(text):
-                return []
-            source = source_elsewhere(self.hass, home, text, measure)
-            return [source] if source else []
+        rooms, called = home.rooms_in(text), home.rooms_called(text)
+        if not (rooms or called) and here and HERE.search(text):
+            rooms = [here]
+        measure = (measure_of_room if rooms or called else measure_of)(text)
+        if not measure:
+            return [], ""
         others = Others(
             self.hass, home, {"do": "check"}, text, user_input.context, here
         )
-        found = [
-            (room, reading[1][0])
-            for room in rooms
-            if (reading := others.room_reading(room, measure)) and reading[1]
-        ]
-        return [
-            replace(source, room=the([room]))
-            for room, state in found
-            if (source := source_of(state) or from_device(self.hass, state, measure))
-        ]
+        for end, some in called.items():
+            some = [room for room in some if others.room_reading(room, measure)] or some
+            # "Which bedroom was warmer" is about them all, "the bedroom" isn't.
+            if len(some) > 1 and re.search(
+                rf"\b(the|my|our|his|her|their|in) {end}\b", text, re.IGNORECASE
+            ):
+                home.choices = some
+                raise UnsureError(f"Which one: {join(some, 'or')}?", place=end)
+            rooms += some
+        if not rooms:
+            if not is_about_nothing(text):
+                return [], ""
+            source = source_elsewhere(self.hass, home, text, measure)
+            return ([source] if source else []), ""
+        found, without = [], []
+        for room in rooms:
+            reading = others.room_reading(room, measure)
+            state = reading[1][0] if reading and reading[1] else None
+            source = state and (
+                source_of(state) or from_device(self.hass, state, measure)
+            )
+            if source:
+                found.append(replace(source, room=the([room])))
+            else:
+                without.append(room)
+        if OUTSIDE_AIR.search(text):
+            source = source_elsewhere(self.hass, home, text, measure)
+            found += [replace(source, room="it")] if source else []
+        if without:
+            return found, f"I can't find a {measure} sensor in {the(without)}."
+        lost = compares_with_other(home, text, rooms)
+        return found, "I don't know what to compare it with." if lost else ""
 
     async def _async_act(
         self, home: Home, text: str, user_input: conversation.ConversationInput

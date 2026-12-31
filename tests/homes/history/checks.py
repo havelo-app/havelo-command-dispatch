@@ -89,6 +89,19 @@ CHECKS = {
         r"^It's 0\.4 °F now\. It was between -1\.5 and 14\.5 °F"
     ),
     "what's the temperature in the nursery": says("71° in the Nursery"),
+    # "The bedroom" is the Main Bedroom, as there is no other.
+    "how was the temperature of the nursery compared to the bedroom last night": says(
+        "The Nursery was between 66.4", "The Main Bedroom was between 67.2 and 69 °F"
+    ),
+    "was the nursery warmer than outside last night": says(
+        "The Nursery was between 66.4", "It was between 24 and .* °F outside"
+    ),
+    "how was the nursery temperature compared to the kitchen last night": says(
+        "^Between 66.4", r"I can't find a temperature sensor in the Kitchen\.$"
+    ),
+    "was the nursery warmer than the loft last night": says(
+        "^Between 66.4", r"I don't know what to compare it with\.$"
+    ),
     # Without a verb, the AI took these for something to do.
     "nursery temperature last night": says("^Between 66.4 and 70.8 °F"),
     "show me the temperature in the nursery yesterday": says("^Between 66.4 and 71.2"),

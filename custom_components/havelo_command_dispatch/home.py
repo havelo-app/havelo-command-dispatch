@@ -47,6 +47,8 @@ COMMON = set(
     " plug outlet tv television speaker sensor temperature thermostat vacuum scene list main"
     " music air warm hot cold back whole door window".split()
 )
+# These end the names of rooms that have nothing in common.
+PLAIN_ENDS = COMMON | {"area", "floor", "side"}
 # A word in more names than this doesn't point to one of them.
 TOO_COMMON = 8
 # About half of what the AI can read at once, in characters. The tasks need the rest.
@@ -410,6 +412,28 @@ class Home:
             room for room, name in names if said <= name
         ]
         return list(dict.fromkeys(found))
+
+    def rooms_called(self, text: str) -> dict[str, list[str]]:
+        """Find what they call rooms by the end of their names, like "the bedroom".
+
+        Each can be the only bedroom, or one of several.
+        """
+        found, exact = {}, self.rooms_in(text)
+        # In "the main bedroom and the bedroom", only the second is unclear.
+        left = f" {' '.join(words(text))} "
+        for room in exact:
+            for name in (room, *self._aliases[room]):
+                left = left.replace(f" {' '.join(words(name))} ", " , ")
+        for room in self.rooms:
+            if room in exact:
+                continue
+            for name in map(words, (room, *self._aliases[room])):
+                for at in range(1, len(name)):
+                    end = " ".join(name[at:])
+                    if not PLAIN_ENDS >= set(name[at:]) and f" {end} " in left:
+                        found.setdefault(end, []).append(room)
+                        break
+        return {end: list(dict.fromkeys(rooms)) for end, rooms in found.items()}
 
     def rooms_in(self, text: str) -> list[str]:
         """Find rooms the person named."""

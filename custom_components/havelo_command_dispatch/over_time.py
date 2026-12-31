@@ -88,6 +88,12 @@ SPEAKS_OF = re.compile(
     re.IGNORECASE,
 )
 COMPARES = re.compile(r"\b(compar\w+|versus|vs)\b", re.IGNORECASE)
+# What is left when two things are compared, and says nothing about which.
+_OF_COMPARING = set(
+    "than compare compared comparison comparing versus vs difference different between"
+    " average outside outdoors inside".split()
+)
+OUTSIDE_AIR = re.compile(r"\b(outside|outdoors)\b", re.IGNORECASE)
 IT_WAS = re.compile(r"\b(did|was|has) it\b", re.IGNORECASE)
 PERCENT = re.compile(r"%|\bper ?cent\b", re.IGNORECASE)
 INSIDE = re.compile(r"\b(inside|indoors|house|home|thermostat)\b", re.IGNORECASE)
@@ -535,6 +541,19 @@ def from_device(hass: HomeAssistant, state: State, measure: str) -> Source | Non
             or hass.config.units.temperature_unit
         )
     return Source(state, attribute, unit)
+
+
+def compares_with_other(home: Home, text: str, rooms: list[str]) -> bool:
+    """Whether a room is compared with something that isn't one of these rooms."""
+    if not (COMPARES.search(text) or re.search(r"\bthan\b", text, re.IGNORECASE)):
+        return False
+    known = COMMON | _OF_COMPARING
+    known = known.union(*(home.room_words(room) for room in rooms))
+    return any(
+        not any(form.search(word) for form in MEASURES.values())
+        for word in set(words(text)) - known
+        if not word.isdigit()
+    )
 
 
 def is_about_nothing(text: str) -> bool:
