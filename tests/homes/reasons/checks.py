@@ -18,6 +18,10 @@ SUNSET = says("“Sunset lights” turned on 4 of them {at}.")
 NOT_AWAY = says(
     "“Away lights” started {at}, but it only runs when Alex is away, and Alex was home."
 )
+NOT_SET = says(
+    "Home Assistant didn't set it to 70°F, so it was the thermostat or another app."
+    " That was {at}."
+)
 
 CHECKS = {
     "why is the porch light on": MOTION,
@@ -45,6 +49,11 @@ CHECKS = {
     "who unlocked the front door": says("Keypad unlocked it {at}."),
     "why is the heat on": says(
         "It's 67°F, and “Good morning” set the thermostat to 70°F {at}."
+    ),
+    "why did the living room heat last change": NOT_SET,
+    "who turned up the living room thermostat": NOT_SET,
+    "why is the living room heat not running": says(
+        "It's 70°F, and the thermostat has been set to 70°F since .*"
     ),
     "who set the thermostat to 70": says(
         "“Good morning” set the thermostat to 70°F {at}."

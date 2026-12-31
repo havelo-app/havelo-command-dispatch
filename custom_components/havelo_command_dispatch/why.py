@@ -376,28 +376,34 @@ class Reasoner:
         )
         found = Found(state, not is_off) if isinstance(found, str) else found
         self._draw([found], found.cause.kind, found.cause)
-        thing = "the thermostat"
         if is_off:
-            said = self._say_set(found, f"turned {thing} off", "")
-            return f"The thermostat is off.{f' {said}' if said else ''}"
+            said = self._say_set(found, "turned the thermostat off")
+            return f"The thermostat is off. {said or self._say_not_set(found, 'turn it off')}"
         now, target = about.get("current_temperature"), about.get(setting)
         if target is None:
             return f"It's {now:g}{unit}." if now is not None else "I can't tell why."
-        self.home.cause |= {"now": now, "target": target}
+        self.home.cause["target"] = target
         goal = f"{target:g}{unit}"
-        since = f"{thing} has been set to {goal} since"
-        set_it = self._say_set(found, f"set {thing} to {goal}", since)
-        set_it = set_it or f"{thing} is set to {goal}."
+        set_it = self._say_set(found, f"set the thermostat to {goal}")
         if self.why.who or now is None or CHANGES.search(self.why.text):
+            if not set_it:
+                set_it = self._say_not_set(found, f"set it to {goal}")
+                if not found.when:
+                    set_it += f" The thermostat is set to {goal}."
             return f"{set_it[:1].upper()}{set_it[1:]}"
+        self.home.cause["now"] = now
+        if not set_it and found.when:
+            since = _at(found.when).removeprefix("at ")
+            set_it = f"the thermostat has been set to {goal} since {since}."
+        set_it = set_it or f"the thermostat is set to {goal}."
         runs, name = about.get("hvac_action"), "heat" if action == "heating" else "AC"
         lead = ""
         if runs and (runs == action) == self.why.never:
             lead = f"The {name} {'is' if self.why.never else 'isn’t'} running. "
         return f"{lead}It's {now:g}{unit}, and {set_it}"
 
-    def _say_set(self, found: Found, did: str, since: str) -> str:
-        """Say who or what set a thermostat, or since when it has been so."""
+    def _say_set(self, found: Found, did: str) -> str:
+        """Say who or what set a thermostat, if that was stored."""
         cause = found.cause
         if not found.when:
             return ""
@@ -408,7 +414,16 @@ class Reasoner:
             return f"{who[:1].lower() + who[1:] if who == 'You' else who} {did} {at}."
         if cause.kind == SPEAKER:
             return f"someone asked {self._speaker(cause)} for that {at}."
-        return f"{since} {at.removeprefix('at ')}." if since else ""
+        if cause.kind == APP:
+            return f"someone {did} with {cause.name} {at}."
+        return ""
+
+    def _say_not_set(self, found: Found, do: str) -> str:
+        """Say what else it can have been. A thermostat has a schedule of its own."""
+        if not found.when or found.cause.kind != UNKNOWN:
+            return f"I can't tell {'who' if self.why.who else 'why'}."
+        hand = "so it was the thermostat or another app"
+        return f"Home Assistant didn't {do}, {hand}. That was {_at(found.when)}."
 
     def _of_kind(self) -> dict[str, State]:
         """Return all TVs for "who turned off the TV", as none is playing."""
