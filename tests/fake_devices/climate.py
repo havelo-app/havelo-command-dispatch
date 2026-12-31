@@ -17,6 +17,7 @@ class T(Fake, ClimateEntity):
         s._attr_hvac_mode = M(s.e["state"])
         s._attr_target_temperature = int(s.e["attrs"]["temperature"])
         s._attr_current_temperature = int(s.e["attrs"]["current_temperature"])
+        s._attr_hvac_action = s.e["attrs"].get("hvac_action")
 
     async def async_set_temperature(s, **k):
         s._attr_target_temperature = k.get("temperature")

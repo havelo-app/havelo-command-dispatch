@@ -11,6 +11,7 @@ import time
 from datetime import timedelta
 
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
+from homeassistant.core import Context
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.discovery import async_load_platform
@@ -43,23 +44,35 @@ def past(e):
     That is the hours since then, or the days and the time of day: "1 07:42".
     """
     for state, when, *more in e.get("history", ()):
-        if isinstance(when, str):
-            ago, clock = when.split()
-            date = dt_util.now().date() - timedelta(days=int(ago))
-            hour, minute = map(int, clock.split(":"))
-            at = dt_util.start_of_local_day(date) + timedelta(
-                hours=hour, minutes=minute
-            )
-            then = at.timestamp()
-        else:
-            then = time.time() - when * 3600
-        if then < time.time() - 60:
+        if (then := moment(when)) < time.time() - 60:
             yield (
                 state,
                 then,
                 next((m for m in more if isinstance(m, dict)), {}),
                 sum(m for m in more if isinstance(m, int)),
+                next((m for m in more if isinstance(m, str)), None),
             )
+
+
+def moment(when):
+    if not isinstance(when, str):
+        return time.time() - when * 3600
+    ago, clock = when.split()
+    date = dt_util.now().date() - timedelta(days=int(ago))
+    hour, minute = map(int, clock.split(":"))
+    at = dt_util.start_of_local_day(date) + timedelta(hours=hour, minutes=minute)
+    return at.timestamp()
+
+
+def cause(hass, name):
+    """Return the context with this name: {"id": name, "after": another, "user": ...}."""
+    fake = hass.data["fake"]
+    if not name or name in fake["contexts"]:
+        return fake["contexts"].get(name)
+    about = fake["causes"].get(name, {})
+    after = cause(hass, about.get("after"))
+    fake["contexts"][name] = Context(about.get("user"), after and after.id)
+    return fake["contexts"][name]
 
 
 def import_totals(hass, e):
@@ -106,9 +119,12 @@ async def async_setup(hass, config):
             pathlib.Path("/config/devices.json").read_text
         )
     )
-    people = [e for e in d if e["domain"] in ("person", "alarm_control_panel")]
+    looked_at = ("person", "alarm_control_panel", "assist_satellite")
+    people = [e for e in d if e["domain"] in looked_at]
+    causes = {e["id"]: e for e in d if e["domain"] == "context"}
+    events = [e for e in d if e["domain"] == "event"]
     d = [e for e in d if e["domain"] in DOMS]
-    hass.data["fake"] = {"all": d, "ents": {}}
+    hass.data["fake"] = {"all": d, "ents": {}, "causes": causes, "contexts": {}}
     par = {}
     for e in d:
         e.setdefault("uid", "x-" + e["id"])
@@ -143,19 +159,28 @@ async def async_setup(hass, config):
         hass.async_create_task(async_load_platform(hass, dom, "mqtt", {}, config))
 
     async def add_people(people):
-        """Store people and alarm panels, which are only ever looked at."""
+        """Store people, alarm panels and speakers, which are only ever looked at."""
         users = await hass.auth.async_get_users()
         for e in people:
             about = {"friendly_name": e["name"], **e["attrs"]}
             if e.get("asks"):
                 about["user_id"] = next(u.id for u in users if u.is_owner)
-            for state, then, *_ in past(e):
-                hass.states.async_set(e["id"], state, about, timestamp=then)
+            for state, then, *_, by in past(e):
+                hass.states.async_set(
+                    e["id"], state, about, timestamp=then, context=cause(hass, by)
+                )
             hass.states.async_set(e["id"], e["state"], about)
             async_expose_entity(hass, "conversation", e["id"], not e.get("hide"))
 
     async def finish(call):
         await add_people(people)
+        for e in events:
+            hass.bus.async_fire(
+                e["type"],
+                e.get("data", {}),
+                context=cause(hass, e.get("by")),
+                time_fired=moment(e["when"]) if "when" in e else None,
+            )
         A = ar.async_get(hass)
         R = er.async_get(hass)
         for e in d:
@@ -238,9 +263,11 @@ class Fake(Entity):
 
     async def async_added_to_hass(s):
         """Store a past."""
-        for state, then, about, lost in past(s.e):
+        for state, then, about, lost, by in past(s.e):
             for one in (state, *("unavailable", state) * lost):
-                s.hass.states.async_set(s.entity_id, one, about, timestamp=then)
+                s.hass.states.async_set(
+                    s.entity_id, one, about, timestamp=then, context=cause(s.hass, by)
+                )
                 then += 60
 
     @property
