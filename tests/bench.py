@@ -7,7 +7,7 @@
   save [FILE|TEXT] send requests and store the replies in expected.tsv
   check            the home's checks.py, with pass or fail
   weather          weather answers for services with different forecasts, no AI
-  past             what counts as a change in a device's history, no AI
+  past             what counts as a change in a device's history, and why, no AI
   nonsense         a pretend AI that writes nonsense, in a test home of its own
   stop             remove the test home
   run [HOME...]    all of the above for each home, or every one in homes/
@@ -369,9 +369,12 @@ def weather():
 
 
 def past():
-    docker("cp", "-q", str(HERE / "past_test.py"), f"{NAME}:/tmp/past_test.py")
-    test = ("python3", "/tmp/past_test.py")
-    return subprocess.run(["docker", "exec", NAME, *test]).returncode == 0
+    good = True
+    for name in ("past_test.py", "why_test.py"):
+        docker("cp", "-q", str(HERE / name), f"{NAME}:/tmp/{name}")
+        test = ("python3", f"/tmp/{name}")
+        good &= subprocess.run(["docker", "exec", NAME, *test]).returncode == 0
+    return good
 
 
 async def nonsense():

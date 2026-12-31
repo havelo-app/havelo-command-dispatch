@@ -31,6 +31,7 @@ An AI server usually answers one request at a time, so don't run two of these at
 | `homes/family` | Two people who come and go, a doorbell, doors, locks and alarms, to ask what happened |
 | `homes/away` | The same questions while everyone is still out |
 | `homes/history` | A week of doors, lights, temperatures and energy to ask about, in °F |
+| `homes/reasons` | Automations, a script, a scene, people and a speaker that changed things, to ask why |
 | `homes/no-rooms` | A home where nobody has made a room yet |
 
 A home is a folder with:

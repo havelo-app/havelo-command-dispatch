@@ -1,0 +1,54 @@
+homeassistant:
+  name: Home
+  time_zone: America/Chicago
+  unit_system: us_customary
+api:
+config:
+frontend:
+assist_pipeline:
+conversation:
+websocket_api:
+recorder:
+  commit_interval: 1
+mqtt:
+automation:
+  - id: away_lights
+    alias: Away lights
+    triggers:
+      - trigger: event
+        event_type: test_dusk
+    conditions:
+      - condition: time
+        after: "00:00:00"
+      - condition: state
+        entity_id: person.alex
+        state: not_home
+    actions:
+      - action: light.turn_on
+        target:
+          area_id: back_yard
+  - id: garden_at_dusk
+    alias: Garden at dusk
+    initial_state: false
+    triggers:
+      - trigger: sun
+        event: sunset
+    actions:
+      - action: script.garden
+  - id: attic_check
+    alias: Attic check
+    triggers:
+      - trigger: state
+        entity_id: light.attic
+        to: "on"
+    actions:
+      - action: light.turn_off
+        target:
+          entity_id: light.attic
+script:
+  garden:
+    alias: Garden
+    sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.garden

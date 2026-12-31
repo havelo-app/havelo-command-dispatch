@@ -148,6 +148,7 @@ from .readings import (
 )
 from .watching import CAMERA as SAYS_CAMERA
 from .watching import Watcher, chosen, kind_in, look_for, read_look
+from .why import Reasoner, Why, read_why
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -556,6 +557,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             extra["history"] = home.history
         if home.activity:
             extra["activity"] = home.activity
+        if home.cause:
+            extra["cause"] = home.cause
         response.async_set_speech(speech, extra_data=extra or None)
         # Not async_set_states: Home Assistant can answer that with only a beep.
         response.async_set_results(
@@ -592,6 +595,15 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if look := read_look(self.hass, home, text, now):
                 watcher = Watcher(self.hass, home, look, text)
                 return await watcher.async_answer(), False
+            about, away = without_trip(text, now)
+            why = read_why(home, about if away else text, now)
+            if why and away:
+                trip = await async_find_trip(self.hass, home, away)
+                if not trip.period:
+                    return trip.lead, False
+                why = replace(why, period=trip.period)
+            if why and (found := await self._async_reason(home, why, user_input)):
+                return found
             asks_it = is_question(text) or not COMMANDS.search(text)
             inside = bool(home.rooms_in(text))
             asked = ask(text, now, inside) if asks_it else None
@@ -604,6 +616,10 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if not speech:
                 speech, asks = await self._async_act(home, text, user_input)
             shows = home.shown or home.among
+            if why and shows and not asks:
+                # The words didn't say what it is about, but the AI knew.
+                found = await Reasoner(self.hass, home, why).async_answer(speech)
+                return found or (speech, False)
             if home.look or home.missed:
                 speech = await self._async_watch(home, text, speech)
             elif past and shows and not (home.events or _has_time(home)):
@@ -612,6 +628,26 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         finally:
             home.shown = before | home.shown
         return speech, asks
+
+    async def _async_reason(
+        self, home: Home, why: Why, user_input: conversation.ConversationInput
+    ) -> tuple[str, bool] | None:
+        """Answer why something is on, or who turned it off."""
+        reasoner = Reasoner(self.hass, home, why)
+        if found := await reasoner.async_answer_heat():
+            return found
+        if found := await reasoner.async_answer_scene():
+            return found, False
+        if why.unnamed:
+            return "Which device?", True
+        if not why.sure:
+            return None
+        speech, asks = show_locks(self.hass, home, why.about), False
+        if not speech and not reasoner.find():
+            speech, asks = await self._async_act(home, why.about, user_input)
+        if asks:
+            return speech, True
+        return await reasoner.async_answer(speech) or (speech, False)
 
     async def _async_while_out(
         self, home: Home, text: str, user_input: conversation.ConversationInput
@@ -1300,6 +1336,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         """Whether Home Assistant's own matcher can be trusted with this."""
         # It only knows the weather right now, and drops "tomorrow".
         if asks_weather(text) or asks_calendar(text) or changes_calendar(text):
+            return False
+        if read_why(home, text, dt_util.now()):
             return False
         if is_question(text):
             if asks_past(text) or HAPPENED.search(text) or find(home, text):

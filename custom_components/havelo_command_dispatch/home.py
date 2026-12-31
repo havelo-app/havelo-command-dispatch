@@ -152,6 +152,8 @@ class Home:
         self.history: list[dict[str, Any]] = []
         # The same for what happened in the whole home.
         self.activity: dict[str, Any] = {}
+        # And for why something changed.
+        self.cause: dict[str, Any] = {}
         # What last happened, which way it went and when.
         self.happened: tuple[State, bool, datetime | None] | None = None
 

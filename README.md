@@ -62,6 +62,8 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **How much energy did the dryer use this week** | Adds it up, and says if one day stands out |
 | **Was anyone in the backyard today** | Says how often the camera saw someone, and when |
 | **What happened while we were out** | Says who came by, what was open and if an alarm went off |
+| **Why is the hallway light on** | Names the automation, scene or person, and what set it off |
+| **Why didn't the porch light come on** | Says which automation should have, and what stopped it |
 | **Show me the backyard** | Shows the camera, in Havelo |
 | **Am I free tomorrow afternoon** | Lists what's on your calendars then |
 | **Set the thermostat to 72** | Asks which one, if there are several |
@@ -98,6 +100,8 @@ Home Assistant doesn't expose calendars, cameras, people, weather services and m
 For a camera, expose its person, vehicle and animal sensors too. Cameras from UniFi Protect, Reolink, Frigate and ONVIF have these if they can tell people, vehicles or animals apart.
 
 “What happened” covers the doors, windows, locks, cameras, alarms and people you expose. “While we were out” is the last time nobody was home, or every time on the day you name, as in “while we were out on Sunday”. It goes by the people in Home Assistant, so it doesn't know about guests.
+
+“Why” covers the devices you expose, and names an automation even if you don't expose it. A wall switch or a device's own app leaves no record in Home Assistant, so it says when it can't tell. It knows what stopped an automation for its last 5 runs, which is what Home Assistant keeps.
 
 Questions about the past go back as far as Home Assistant's history, which is 10 days unless you change it. Energy, gas and water go back further, because Home Assistant keeps those totals.
 
