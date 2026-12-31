@@ -27,7 +27,15 @@ from .calendars import (
     read,
     stretch,
 )
-from .forms import DOWN, LEFT_ALONE, READING, UP, kinds_in
+from .forms import (
+    DOWN,
+    LEFT_ALONE,
+    READING,
+    SAYS_DOOR,
+    SAYS_WINDOW,
+    UP,
+    kinds_in,
+)
 from .home import Device, Home, words
 from .readings import find, other_kind, say
 from .weather import FORECASTS, Forecast, elsewhere
@@ -99,6 +107,26 @@ def only_humidifiers_on(
     """Return humidifiers and dehumidifiers that are on."""
     found = _in_rooms(hass, home, action, "humidifier")
     return [state for state in found if state.state == "on"]
+
+
+def door_or_window(text: str) -> str:
+    """Return which of the two they asked about."""
+    if bool(SAYS_DOOR.search(text)) == bool(SAYS_WINDOW.search(text)):
+        return "door or window"
+    return "door" if SAYS_DOOR.search(text) else "window"
+
+
+def of_that_kind(states: list[State], kind: str) -> list[State]:
+    """Leave out the windows when they asked about a door, and the other way round."""
+    if kind == "door or window":
+        return states
+    return [
+        state
+        for state in states
+        if state.attributes.get("device_class") == "opening"
+        or (state.attributes.get("device_class") == "window") == (kind == "window")
+        or kind in words(state.name)
+    ]
 
 
 def about_music(text: str) -> bool:
@@ -870,6 +898,8 @@ class Others:
             if state.attributes.get("device_class") in classes
             and state.state not in DEAD
         ]
+        if measure == "doors and windows":
+            found = of_that_kind(found, door_or_window(self.text))
         if measure == "temperature" and not named:
             rooms = [
                 state
@@ -885,7 +915,9 @@ class Others:
         if not found:
             if not (self.where or READING.search(self.text)):
                 return Reply("I can't find a sensor for that.")
-            kind = {"doors and windows": "door or window"}.get(measure, measure)
+            kind = measure
+            if measure == "doors and windows":
+                kind = door_or_window(self.text)
             return Reply(f"I didn't find any {kind} sensors{self._place}.")
         if measure in ("motion", "doors and windows"):
             on = [state for state in found if state.state in ("on", "open", "opening")]

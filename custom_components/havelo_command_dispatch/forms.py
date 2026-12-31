@@ -393,6 +393,8 @@ MOVES_DOOR = re.compile(
     r"\b(open|opened|unlock|lock|close|closed|shut|let me in)\b", re.IGNORECASE
 )
 DOOR = re.compile(r"\b(door|gate|(un)?lock|garage|let me in)s?\b", re.IGNORECASE)
+SAYS_DOOR = re.compile(r"\b(door|gate)s?\b", re.IGNORECASE)
+SAYS_WINDOW = re.compile(r"\bwindows?\b", re.IGNORECASE)
 MOVES = re.compile(
     r"\b(open|close|shut|raise|lower|lift|crack|pull|put|bring|let|drop|move|come|go)\b",
     re.IGNORECASE,
@@ -567,6 +569,12 @@ WONDERS = re.compile(
     r"(?=(?:if|whether|what|which|who|where|when|how)\b)",
     re.IGNORECASE,
 )
+# "At what time did it close" asks the same as "what time did it close".
+LEADS_IN = re.compile(
+    r"^\W*(?:at|on|in|for|about|around) "
+    r"(?=(?:what(?! it\b|['’]?s\b)|which(?! case\b)|how)\b)",
+    re.IGNORECASE,
+)
 # "Switch the speaker off" isn't about a switch.
 SWITCH = re.compile(
     r"(^\W*|[,.;] ?|\b(?:and|then|please|you|to|just|also|we|i|i['’]ll) )switch"
@@ -579,6 +587,7 @@ def tidy(text: str) -> str:
     """Repair what speech-to-text leaves out, and drop what comes before the point."""
     text = FILLER.sub("", text) or text
     text = WONDERS.sub("tell me ", text)
+    text = LEADS_IN.sub("", text)
     text = SWITCH.sub(r"\1turn", text)
     text = re.sub(
         rf"\b({'|'.join(SPELLED_OUT)})\b",
@@ -679,6 +688,21 @@ def calls_for(text: str, action: dict[str, Any]) -> bool:
     return bool(MEANS.get(action["what"], set()) & set(words(text)))
 
 
+def asks_opening(home: Home, text: str) -> bool:
+    """Whether they ask about a door or window itself, and not the shades on it."""
+    if (KIND_WORDS["shades"] - {"window"}) & set(words(text)) or home.named(text):
+        return False
+    if SAYS_DOOR.search(text):
+        return True
+    # Without a sensor on it, "is the window open" can only be about the shades.
+    called = home.rooms_called(text).values()
+    rooms = {*home.rooms_in(text), *(room for some in called for room in some)}
+    return bool(SAYS_WINDOW.search(text)) and any(
+        reading.kind == "window" and (not rooms or reading.area in rooms)
+        for reading in home.readings
+    )
+
+
 def settle_kinds(
     home: Home, text: str, actions: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -693,8 +717,12 @@ def settle_kinds(
         said = {MORE["media_player"]} & owned
         actions = [{**a, "do": "pause"} if a["do"] == "off" else a for a in actions]
     settled = []
+    of_opening = asks_opening(home, text)
     for action in actions:
-        if action["what"] == "everything" and said and not ALL_OF_IT.search(text):
+        if of_opening and (action["what"], action["do"]) == ("shades", "check"):
+            # "When did the bedroom door close" isn't about the shades in there.
+            settled.append({**action, "what": "sensor", "measure": "doors and windows"})
+        elif action["what"] == "everything" and said and not ALL_OF_IT.search(text):
             settled += [{**action, "what": kind} for kind in sorted(said)]
         else:
             settled.append(action)
@@ -961,7 +989,7 @@ def needs_wide(home: Home, text: str) -> bool:
     if may_ask_activity(home, text) and HAPPENED.search(text):
         return True
     return bool(kinds_in(text) & set(MORE.values())) or bool(
-        QUESTION.search(text) and READING.search(text) and not kinds_in(text)
+        is_question(text) and READING.search(text) and not kinds_in(text)
     )
 
 

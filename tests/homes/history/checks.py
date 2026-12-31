@@ -31,9 +31,21 @@ CHECKS = {
         "At 7:58 AM, 8:40 AM, 3:30 PM and 6:22 PM."
     ),
     "did the front door open yesterday": is_said("Yes, 4 times, last at 6:22 PM."),
+    # Not when the shades in there closed, and not every time.
+    "at what time was the bedroom door closed for the last time yesterday?": is_said(
+        "At 11:40 PM."
+    ),
+    "when did the bedroom door first open yesterday": is_said(
+        "At 7:10 AM, for 2 minutes."
+    ),
+    "when did the bedroom window last close yesterday": is_said("At 10:30 AM."),
+    "when did the bedroom shades last close yesterday": says(
+        "Alex Shades last closed at 8:00 PM and", "Sam Shades last closed at 8:00 PM"
+    ),
     "what was the last time the garage door opened this week": says(
         r"^Yesterday at 5:36 PM, for 1 hour 9 minutes\.$"
     ),
+    "are the bedroom shades closed": says("No shades are open in the Main Bedroom"),
     "how often did the front door open this past week": says(
         r"^27 times, 9 of them on"
     ),
