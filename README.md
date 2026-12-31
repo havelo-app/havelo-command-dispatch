@@ -55,6 +55,7 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **We're out of eggs and coffee, put them on the shopping list** | Adds eggs and coffee |
 | **Did I leave the back door open** | Says whether it's open |
 | **How much charge does the car have** | Reads the car's battery sensor |
+| **Is the car home** | Reads the car's tracker, if it's exposed to Assist |
 | **When did the smoke detector last go off** | Says when, and for how long |
 | **How long was the garage open yesterday** | Adds up the times it was open |
 | **How often did the front door open this past week** | Counts them, and says which day had the most |

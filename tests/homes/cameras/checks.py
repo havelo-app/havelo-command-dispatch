@@ -26,6 +26,9 @@ def draws(camera, sees, count):
 
 
 CHECKS = {
+    # Any car could be there.
+    "is the car home": is_said("The Garage Camera sees a vehicle now."),
+    "is my car in the garage": is_said("Yes, there's a vehicle there now."),
     "show me the backyard": is_said("Here's the backyard."),
     "show me the front door and the backyard": is_said(
         "Here are the front door and the backyard."

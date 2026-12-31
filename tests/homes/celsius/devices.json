@@ -648,5 +648,18 @@
    ["unlocked", 7],
    ["locked", 6]
   ]
+ },
+ {
+  "id": "device_tracker.leaf",
+  "domain": "device_tracker",
+  "name": "Nissan Leaf Location",
+  "area": null,
+  "state": "home",
+  "x": false,
+  "attrs": {
+   "source_type": "gps"
+  },
+  "seg": false,
+  "hide": true
  }
 ]

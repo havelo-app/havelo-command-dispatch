@@ -24,6 +24,12 @@ LAST_NIGHT = is_said(
 )
 
 CHECKS = {
+    "is the car home": is_said("Yes, Volvo is home."),
+    "is the volvo gone": is_said("No, Volvo is home."),
+    "where is my car": is_said("Volvo is home."),
+    "where did I park the car": is_said("Volvo is home."),
+    "is alex's phone here": is_said("No, Alex's Phone isn't home."),
+    "is the car locked": lambda c, s: not c and "is home" not in s,
     "what happened while we were out": LAST_OUT,
     "did anything happen while we were gone": LAST_OUT,
     "what did we miss while everyone was away": LAST_OUT,

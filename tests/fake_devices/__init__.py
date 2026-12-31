@@ -119,7 +119,9 @@ async def async_setup(hass, config):
             pathlib.Path("/config/devices.json").read_text
         )
     )
-    looked_at = ("person", "alarm_control_panel", "assist_satellite")
+    looked_at = (
+        *("person", "alarm_control_panel", "assist_satellite", "device_tracker"),
+    )
     people = [e for e in d if e["domain"] in looked_at]
     causes = {e["id"]: e for e in d if e["domain"] == "context"}
     events = [e for e in d if e["domain"] == "event"]
@@ -159,7 +161,7 @@ async def async_setup(hass, config):
         hass.async_create_task(async_load_platform(hass, dom, "mqtt", {}, config))
 
     async def add_people(people):
-        """Store people, alarm panels and speakers, which are only ever looked at."""
+        """Store people, trackers, alarm panels and speakers, only ever looked at."""
         users = await hass.auth.async_get_users()
         for e in people:
             about = {"friendly_name": e["name"], **e["attrs"]}

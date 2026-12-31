@@ -19,6 +19,9 @@ CHARGE = says(f"{CAR} Charge State is 50%.")
 LEVELS = says("Litter level is 90%", "Waste drawer is 43%")
 
 CHECKS = {
+    "is the car home": says("I can't tell for sure", "Charge Location is on"),
+    "where is my car": says("I can't tell for sure", "Charge Location is on"),
+    "is my car in the garage": says("I can't tell for sure"),
     "how charged is my car": CHARGE,
     "what is the charge level of my car": CHARGE,
     "what is the battery life of my car": CHARGE,

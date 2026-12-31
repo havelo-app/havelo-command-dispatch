@@ -157,6 +157,7 @@ from .readings import (
 )
 from .watching import CAMERA as SAYS_CAMERA
 from .watching import Watcher, chosen, kind_in, look_for, read_look
+from .whereabouts import say_where
 from .why import Reasoner, Why, read_why
 
 _LOGGER = logging.getLogger(__name__)
@@ -641,6 +642,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if look := read_look(self.hass, home, text, now):
                 watcher = Watcher(self.hass, home, look, text)
                 return await watcher.async_answer(), False
+            if is_question(text) and (found := say_where(self.hass, home, text)):
+                return found, False
             about, away = without_trip(text, now)
             why = read_why(home, about if away else text, now)
             if why and away:

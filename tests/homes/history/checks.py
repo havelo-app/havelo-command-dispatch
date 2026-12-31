@@ -206,6 +206,8 @@ CHECKS = {
     "how much energy did the washer use this past week": says(r"^0\.7 kWh"),
     "was the dryer running yesterday": says("^I can only tell how things are now"),
     "is the back door open": is_said("Back Door is closed."),
+    # There is no car here.
+    "is the car home": says("^I can't tell"),
     "turn on the porch light and tell me how long the garage was open yesterday": (
         lambda c, s: list(c) == ["light.porch"] and "1 hour 24 minutes" in s
     ),

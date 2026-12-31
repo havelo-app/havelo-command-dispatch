@@ -94,6 +94,9 @@ CHECKS = {
     "add a haircut to my calendar for friday": lambda c, s: "only read" in s,
     "what's the charge on my car": lambda c, s: s == "Nissan Leaf Battery is 64%.",
     "how many miles are on my car": lambda c, s: "28411" in s,
+    "is my car home": lambda c, s: (
+        s == "Nissan Leaf's location isn't exposed to Assist in Home Assistant."
+    ),
     "is my car plugged in": lambda c, s: "Charging cable is plugged in" in s,
     "what's the battery of my watch": missing,
     "is the pool pump on": missing,
