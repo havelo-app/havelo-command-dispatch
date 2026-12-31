@@ -50,6 +50,13 @@ GREETING = re.compile(r"^\W*good (morning|afternoon|evening|night)\b")
 PART = re.compile(r"\b(morning|afternoon|evening|night)\b")
 IN_DAYS = re.compile(r"\bin (\d|a couple of|two|three|four|five|six) days\b")
 DAYS = {"a couple of": 2, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
+NAMED_DAY = re.compile(
+    rf"\b(?:(day after tomorrow)|in ({'|'.join(DAYS)}|\d) days"
+    rf"|(today|tonight|tomorrow|weekend|{'|'.join(WEEKDAYS)}))\b"
+    r"(?: (morning|afternoon|evening|night)\b)?"
+)
+# "From tomorrow to Friday" has the days between them too.
+UP_TO = re.compile(r"\W*(to|through|thru|until|till?|til)( the)?\W*")
 LATER = re.compile(
     r"\b(will|won['’]?t|going to|gonna|later|need|should|get|expect(ed)?|supposed|coming|forecast)\b|['’]ll\b"
 )
@@ -158,6 +165,51 @@ def _part(now: datetime, offset: int, part: str) -> Span:
     )
 
 
+def _named_days(said: str, now: datetime) -> list[Span]:
+    """Return each day they name, if there are several."""
+    today = now.weekday()
+    found: list[tuple[int, str]] = []
+    matches = list(NAMED_DAY.finditer(said))
+    for match in matches:
+        after, ahead, name, part = match.groups()
+        if after or ahead:
+            offsets = [2 if after else DAYS.get(ahead) or int(ahead)]
+        elif name == "weekend":
+            offsets = [0] if today == 6 else [5 - today, 6 - today]
+        elif name in WEEKDAYS:
+            offsets = [(WEEKDAYS.index(name) - today) % 7]
+        else:
+            offsets = [int(name == "tomorrow")]
+        part = "night" if name == "tonight" else part or ""
+        found += [(offset, part) for offset in offsets]
+    if len(matches) == len(found) == 2:
+        (first, _), (last, _) = found
+        between = said[matches[0].end() : matches[1].start()]
+        both = re.search(r"\bbetween\W*$", said[: matches[0].start()])
+        if UP_TO.fullmatch(between) or (both and between.strip() == "and"):
+            last += 7 * (last < first)
+            found = [(offset, "") for offset in range(first, last + 1)]
+    parts = dict(reversed(found))
+    if len(matches) < 2 or len(parts) < 2:
+        return []
+    return [
+        _part(now, offset, part) if part else _day(now, offset)
+        for offset, part in sorted(parts.items())
+    ]
+
+
+def say_days(days: list[Span], word: str) -> str:
+    """Say several days: "tomorrow and on Friday", or "from Monday to Friday"."""
+    apart = (days[-1].start.date() - days[0].start.date()).days
+    if apart == len(days) - 1 > 1:
+        return f"from {_plain(days[0])} to {_plain(days[-1])}"
+    said = [
+        _plain(day) if before and before.said.startswith("on ") else day.said
+        for before, day in zip([None, *days], days, strict=False)
+    ]
+    return f"{', '.join(said[:-1])} {word} {said[-1]}"
+
+
 def spans(text: str, guess: str, now: datetime) -> list[Span]:
     """Work out which days are meant. Nothing means right now.
 
@@ -166,6 +218,8 @@ def spans(text: str, guess: str, now: datetime) -> list[Span]:
     said = GREETING.sub("", text.lower())
     today = now.weekday()
     offset = None
+    if several := _named_days(said, now):
+        return several
     if "day after tomorrow" in said:
         offset = 2
     elif match := IN_DAYS.search(said):
@@ -173,10 +227,7 @@ def spans(text: str, guess: str, now: datetime) -> list[Span]:
     elif "tomorrow" in said:
         offset = 1
     elif found := [day for day in WEEKDAYS if re.search(rf"\b{day}\b", said)]:
-        offsets = sorted((WEEKDAYS.index(day) - today) % 7 for day in found)
-        if len(offsets) > 1:
-            return [_day(now, each) for each in offsets]
-        offset = offsets[0]
+        offset = (WEEKDAYS.index(found[0]) - today) % 7
     elif "weekend" in said:
         return _weekend(now)
     elif "next week" in said:
@@ -320,11 +371,20 @@ class Forecast:
             return self._right_now(about)
         if not self.forecasts:
             return f"{self.name} doesn't have a forecast."
-        found = [known for span in asked if (known := self._facts(span, about))]
+        read = [(span, self._facts(span, about)) for span in asked]
+        found = [known for _, known in read if known]
         if not found:
             return f"The forecast doesn't reach {asked[0].title} yet."
+        said = self._say(found, about)
+        if len(asked) < 5 and not read[-1][1]:
+            beyond = next(span for span, known in read if not known)
+            said += f" The forecast doesn't reach {beyond.title} yet."
+        return said
+
+    def _say(self, found: list[tuple[Span, Facts]], about: str) -> str:
         if about in MEASURED:
-            return " ".join(self._measured(span, about) for span, _ in found[:2])
+            told = found if len(found) < 5 else found[:2]
+            return " ".join(self._measured(span, about) for span, _ in told)
         if len(found) > 1:
             return self._several(found, about)
         span, facts = found[0]
@@ -497,8 +557,7 @@ class Forecast:
             if (facts.wet if facts.chance is None else facts.chance >= 20)
         ]
         if not falls:
-            first, last = _plain(found[0][0]), _plain(found[-1][0])
-            return f"No {about} expected from {first} to {last}."
+            return f"No {about} expected {say_days([span for span, _ in found], 'or')}."
         days = [
             f"{what} {span.said}"
             + (f" ({facts.chance}%)" if facts.chance is not None else "")

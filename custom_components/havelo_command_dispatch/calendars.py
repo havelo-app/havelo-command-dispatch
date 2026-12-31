@@ -9,7 +9,7 @@ from typing import Any
 from homeassistant.util import dt as dt_util
 
 from .home import COMMON, words
-from .weather import WEEKDAYS, spans
+from .weather import WEEKDAYS, Span, say_days, spans
 
 NEXT = re.compile(
     r"\bnext (events?|appointments?|meetings?|thing|one|up)\b|\b(up next|next on)\b",
@@ -42,6 +42,15 @@ class Stretch:
     end: datetime
     said: str
     one_day: bool
+    # Several days that they named, which may have others between them.
+    days: tuple[Span, ...] = ()
+
+    def has(self, event: "Event") -> bool:
+        """Whether an event is on one of these days."""
+        return any(
+            event.start < part.end and event.end > part.start
+            for part in self.days or (self,)
+        )
 
 
 @dataclass(frozen=True)
@@ -134,12 +143,12 @@ def stretch(text: str, guess: str, now: datetime) -> Stretch:
         # What began this morning is still on today's calendar.
         start = first.start if first.start > today else now
         return Stretch(start, first.end, first.said, True)
-    if "weekend" in said or guess == "weekend":
+    if len(asked) == 2 and ("weekend" in said or guess == "weekend"):
         return Stretch(first.start, last.end, "this weekend", False)
-    if len(asked) == 5:
+    if len(asked) == 5 and (guess == "next few days" or re.search(r"\bdays\b", said)):
         return Stretch(first.start, last.end, "in the next few days", False)
-    named = " or ".join(span.said.removeprefix("on ") for span in asked)
-    return Stretch(first.start, last.end, f"on {named}", False)
+    named = say_days(asked, "and")
+    return Stretch(first.start, last.end, named, False, tuple(asked))
 
 
 def _say(event: Event, now: datetime, asked: Stretch | None) -> str:
@@ -148,7 +157,8 @@ def _say(event: Event, now: datetime, asked: Stretch | None) -> str:
     if event.all_day:
         if asked and asked.one_day:
             return f"{event.summary} all day"
-        return f"{event.summary} {_day(max(event.start, now), now)}"
+        first = max(event.start, asked.start if asked else now)
+        return f"{event.summary} {_day(first, now)}"
     if begun:
         return f"{event.summary} until {say_moment(event.end, now).removeprefix('at ')}"
     if asked and asked.one_day:
@@ -219,14 +229,11 @@ def answer_days(
     text: str, events: Iterable[Event], names: list[str], asked: Stretch, now: datetime
 ) -> tuple[str, list[Event]]:
     """Say what is on, or only the events they ask for."""
-    events = [
-        event
-        for event in _in_order(events)
-        if event.start < asked.end and event.end > asked.start
-    ]
+    events = [event for event in _in_order(events) if asked.has(event)]
     events = _matching(events, telling(text, names)) or events
     if not events:
-        return f"Nothing is on the calendar {asked.said}.", []
+        said = say_days(list(asked.days), "or") if asked.days else asked.said
+        return f"Nothing is on the calendar {said}.", []
     count, more = len(events), len(events) - MOST_READ_ALOUD
     said = [_say(event, now, asked) for event in events[:MOST_READ_ALOUD]]
     if more > 0:

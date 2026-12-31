@@ -1,11 +1,14 @@
 """Doors, small moves, dimming, exceptions, °C, a car and calendars in this home."""
 
 import re
+from datetime import date, timedelta
 
 from expect import keeps, moved, no_door, only, only_off, refused
 
 NOT_FOUND = "I can't find that. It may not be exposed to Assist in Home Assistant."
 DENTIST = "Dentist at 9 AM"
+# The calendars have nothing on the days before and after bin day.
+BINS, DAY_BEFORE = (f"{date.today() + timedelta(days=days):%A}" for days in (3, 2))
 
 
 def missing(changes, speech):
@@ -74,6 +77,17 @@ CHECKS = {
     "what is the battery life of my bicycle": lambda c, s: not c and "%" not in s,
     "do i have any events tomorrow": lambda c, s: "Dentist at 9 AM, Lunch" in s,
     "what are we up to tomorrow evening": lambda c, s: "Football practice" in s,
+    f"what's on tomorrow and {BINS}": says(
+        rf"^Four events tomorrow and on {BINS}: Dentist tomorrow .* and Bin day on {BINS}\.$"
+    ),
+    # Not the rain gauge, which has "today" in its name.
+    f"what's on today and {BINS}": says(rf"^One event .*: Bin day on {BINS}\.$"),
+    f"am i free tomorrow or {DAY_BEFORE}": says(
+        rf"^Three events tomorrow and on {DAY_BEFORE}: (?!.*Bin day)"
+    ),
+    f"do i have anything on my calendar from tomorrow to {BINS}": says(
+        rf"^Four events from tomorrow to {BINS}: "
+    ),
     "am i busy tomorrow": lambda c, s: "Three events tomorrow" in s,
     "when is emma's birthday": lambda c, s: "Emma's birthday is on" in s,
     "when do i see the dentist": lambda c, s: "Dentist is tomorrow at 9 AM" in s,

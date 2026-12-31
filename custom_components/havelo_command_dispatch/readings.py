@@ -12,7 +12,7 @@ from homeassistant.helpers.translation import async_translate_state
 from homeassistant.util import dt as dt_util
 
 from .calendars import say_moment
-from .home import COMMON, READINGS, Home, Reading, words
+from .home import COMMON, DAYS, READINGS, Home, Reading, words
 
 MOTION = ("motion", "occupancy", "presence")
 # Words in any sentence that can still say which sensor of a device is meant.
@@ -192,7 +192,7 @@ def find(home: Home, text: str, thing: str = "") -> Asked | None:
     """
     said = set(words(text))
     room_words = {word for room in home.rooms for word in words(room)}
-    telling = said - COMMON - MEASURED - set(OTHER_KINDS) - room_words
+    telling = said - COMMON - DAYS - MEASURED - set(OTHER_KINDS) - room_words
     things: dict[str, set[str]] = {}
     for reading in home.readings:
         names = " ".join((reading.thing, *reading.aliases))

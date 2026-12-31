@@ -49,6 +49,8 @@ COMMON = set(
 )
 # These end the names of rooms that have nothing in common.
 PLAIN_ENDS = COMMON | {"area", "floor", "side"}
+# "Rain Gauge Today" isn't what someone means by "today".
+DAYS = {"today", "tomorrow", "yesterday"}
 # A word in more names than this doesn't point to one of them.
 TOO_COMMON = 8
 # About half of what the AI can read at once, in characters. The tasks need the rest.
@@ -346,7 +348,7 @@ class Home:
         # "The half bath" is a bathroom, not the "Bath Speaker".
         telling = {
             word
-            for word in said - COMMON
+            for word in said - COMMON - DAYS
             if not word.isdigit()
             and not any(room.startswith(word) for room in room_words)
         }

@@ -225,6 +225,52 @@ CASES = [
         "now",
         "Friday: cloudy",
     ),
+    # Several days.
+    (
+        at,
+        (23, 9),
+        dict(kinds=ALL),
+        "will it rain tomorrow and friday",
+        "rain",
+        "now",
+        "Expect rain tomorrow (80%) and rain on Friday (40%).",
+    ),
+    (
+        at,
+        (23, 9),
+        dict(kinds=ALL),
+        "will it rain on saturday or monday",
+        "rain",
+        "now",
+        "No rain expected on Saturday or Monday.",
+    ),
+    (
+        at,
+        (23, 9),
+        dict(kinds=ALL),
+        "weather for today and tomorrow",
+        "general",
+        "now",
+        "Today: partly cloudy, 58 to 74°. Tomorrow: rainy, 55 to 66°.",
+    ),
+    (
+        at,
+        (23, 9),
+        dict(kinds=ALL),
+        "how windy will it be tomorrow and saturday",
+        "wind",
+        "now",
+        "Wind up to 12 mph tomorrow. Wind up to 12 mph on Saturday.",
+    ),
+    (
+        at,
+        (23, 9),
+        dict(kinds=("daily",), days=3),
+        "will it rain tomorrow or sunday",
+        "rain",
+        "now",
+        "tomorrow. The forecast doesn't reach Sunday yet.",
+    ),
     # Parts of a day, and late at night.
     (
         at,
@@ -414,7 +460,7 @@ CASES = [
         "will it snow this weekend",
         "snow",
         "now",
-        "No snow expected from tomorrow to Sunday.",
+        "No snow expected tomorrow or on Sunday.",
     ),
     # Right now.
     (
@@ -552,6 +598,30 @@ for text, wanted in PLACES.items():
     right += good
     if not good:
         print("FAIL", text, "should be elsewhere" if wanted else "is not elsewhere")
-total = len(CASES) + len(PLACES)
+# Asked on Wednesday the 23rd at 9 AM.
+NAMED = {
+    "tomorrow and friday": "Tomorrow, Friday",
+    "friday or tomorrow": "Tomorrow, Friday",
+    "today and tomorrow": "Today, Tomorrow",
+    "tonight and tomorrow": "Tonight, Tomorrow",
+    "tomorrow evening and saturday": "Tomorrow evening, Saturday",
+    "tomorrow, friday and monday": "Tomorrow, Friday, Monday",
+    "friday and the weekend": "Friday, Saturday, Sunday",
+    "tomorrow and the day after tomorrow": "Tomorrow, Friday",
+    "from tomorrow to sunday": "Tomorrow, Friday, Saturday, Sunday",
+    "between friday and monday": "Friday, Saturday, Sunday, Monday",
+    "monday through wednesday": "Monday, Tuesday, Next Wednesday",
+    "tomorrow": "Tomorrow",
+    "tomorrow morning": "Tomorrow morning",
+    "this weekend": "Saturday, Sunday",
+    "the day after tomorrow": "Friday",
+}
+for text, wanted in NAMED.items():
+    found = weather.spans(text, "now", at(23, 9))
+    said = ", ".join(span.title[0].upper() + span.title[1:] for span in found)
+    right += said == wanted
+    if said != wanted:
+        print("FAIL", f"{text}: {said} (wanted {wanted})")
+total = len(CASES) + len(PLACES) + len(NAMED)
 print(f"=== {right} of {total}")
 sys.exit(right != total)
