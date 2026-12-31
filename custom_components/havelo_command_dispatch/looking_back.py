@@ -1,5 +1,6 @@
 """Sentences about the past, and what an app needs to draw the same."""
 
+import re
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -449,9 +450,16 @@ def _with(said: str, more: str) -> str:
 
 
 async def async_answer_times(
-    hass: HomeAssistant, home: Home, asked: Asked, states: list[State]
+    hass: HomeAssistant,
+    home: Home,
+    asked: Asked,
+    states: list[State],
+    each: bool = False,
 ) -> str:
-    """Answer about devices that are on or off, open or closed. Empty if it can't."""
+    """Answer about devices that are on or off, open or closed. Empty if it can't.
+
+    With each, they named every one of them, so also say which didn't.
+    """
     if asked.says(WHAT) and not asked.says(WHEN):
         # "What was playing" isn't about when.
         return ""
@@ -489,15 +497,36 @@ async def async_answer_times(
         )
         home.history += [draw_times(state, verbs, on, period, times)]
         return _with(said, cut)
+    if each and any(times for *_, times, _ in found):
+        return _with(_say_each(home, asked, period, found), cut)
     return _with(_say_several(home, asked, period, found), cut)
 
 
-def _say_several(
-    home: Home,
-    asked: Asked,
-    period: Period,
-    found: list[tuple[State, tuple[Verb, Verb], bool, list[Time], datetime]],
-) -> str:
+type Found = list[tuple[State, tuple[Verb, Verb], bool, list[Time], datetime]]
+
+
+def _say_each(home: Home, asked: Asked, period: Period, found: Found) -> str:
+    """Answer about each device that they named, in the same order."""
+    parts = []
+    for state, verbs, on, times, _ in found:
+        verb, name = verbs[0 if on else 1], say_name(home, state)
+        home.show([state])
+        home.history.append(draw_times(state, verbs, on, period, times))
+        if not times and not period.at:
+            stayed = _stayed(verbs[1 if on else 0])
+            parts.append(f"{name} {stayed} {period.said}.")
+            continue
+        said = say_times(asked, period, verbs, on, times, name, "")
+        said = re.sub(r"^(Yes|No), it\b", name, said)
+        if said.startswith("Yes, "):
+            still = asked.says(STATE_IS) or all(time.before for time in times)
+            did = _was(verb) if still else say_did(verb)
+            said = f"{name} {did} {said.removeprefix('Yes, ')}"
+        parts.append(said)
+    return " ".join(parts)
+
+
+def _say_several(home: Home, asked: Asked, period: Period, found: Found) -> str:
     """Answer about more than one device, with only those that did it."""
     now = dt_util.now()
     did = [one for one in found if one[3]]

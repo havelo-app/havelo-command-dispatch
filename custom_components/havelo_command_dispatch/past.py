@@ -11,8 +11,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .calendars import say_moment
-from .forms import WHEN_IT_WAS
-from .home import COMMON, Home, words
+from .forms import DOOR, JOINED, SAYS_DOOR, SAYS_WINDOW, WHEN_IT_WAS, tells
+from .home import COMMON, DOORS, OPENINGS, Device, Home, words
 from .periods import say_length
 from .weather import WEEKDAYS
 
@@ -62,6 +62,9 @@ WHICH_DOOR = re.compile(
 
 ANY_DOOR = re.compile(r"\b(doors?|gates?|locks|everything|place|up)\b", re.IGNORECASE)
 WHEN = set("locked unlocked last yesterday today morning evening tonight".split())
+
+EACH = re.compile(rf"{JOINED.pattern}|\s+(?:or|nor)\s+|\s*&\s*", re.IGNORECASE)
+WHICH = re.compile(r"\b(which|what)\b(?! times?\b)", re.IGNORECASE)
 
 STARTED = {"on", "open", "opening", "unlocked", "cleaning"}
 ENDED = {"off", "closed", "closing", "locked", "docked", "returning", "standby"}
@@ -418,10 +421,69 @@ def show_locks(hass: HomeAssistant, home: Home, text: str) -> str:
     return " ".join(f"{state.name} is {state.state}." for state in states)
 
 
+def _opens(state: State) -> bool:
+    """Whether this is a door, a gate or a window, and not a shade."""
+    kinds = DOORS if state.domain == "cover" else OPENINGS
+    return state.attributes.get("device_class") in kinds
+
+
+def each_named(hass: HomeAssistant, home: Home, text: str) -> list[State]:
+    """Return what "the front door and the garage" are, if each is clear."""
+    parts = [part for part in EACH.split(text) if part.strip()]
+    if len(parts) < 2 or WHICH.search(text) or any(map(tells, parts)):
+        return []
+    states = {
+        device: state
+        for device in (
+            home.locks if LOCK.search(text) else [*home.devices, *home.others]
+        )
+        if (state := hass.states.get(device.entity_id)) and verbs_of(state)
+    }
+    about_doors = DOOR.search(text) or SAYS_WINDOW.search(text)
+    openings = [d for d, state in states.items() if about_doors and _opens(state)]
+    found = {}
+    for part in parts:
+        for among in (openings, list(states)):
+            ones = home.named(part, among=among) or home.close_to(part, among)
+            if len(ones) != 1:
+                ones = _opening_in(home, part, among, states) if openings else []
+            if len(ones) == 1:
+                break
+        else:
+            return []
+        found[ones[0]] = states[ones[0]]
+    return list(found.values()) if len(found) > 1 else []
+
+
+def _opening_in(
+    home: Home, text: str, openings: list[Device], states: dict[Device, State]
+) -> list[Device]:
+    """Find the doors of a room: "the garage", or "the bedroom door"."""
+    rooms = [
+        *home.rooms_in(text),
+        *(room for some in home.rooms_called(text).values() for room in some),
+    ]
+    rooms = rooms if any(d.area in rooms for d in openings) else []
+    windows = bool(SAYS_WINDOW.search(text))
+    return [
+        device
+        for device in openings
+        if device.area in rooms
+        and _opens(states[device])
+        and (
+            not (windows or SAYS_DOOR.search(text))
+            or windows == (states[device].attributes["device_class"] == "window")
+        )
+    ]
+
+
 async def async_add_time(
-    hass: HomeAssistant, home: Home, text: str, speech: str
+    hass: HomeAssistant, home: Home, text: str, speech: str, each: bool = False
 ) -> str:
-    """Say when what the answer is about last happened, or why that isn't known."""
+    """Say when what the answer is about last happened, or why that isn't known.
+
+    With each, they named every one of them, and not a room or a kind.
+    """
     asked = []
     # "How long have the lights been on" isn't about the ones that are off.
     about = home.shown if HOW_LONG.search(text) else home.among | home.shown
@@ -434,7 +496,7 @@ async def async_add_time(
         # "Did the gate close" is a no while it's open, whatever it did last week.
         if any(not on and is_on(state) is not False for state, _, on in asked):
             return speech
-    found = await _async_find(hass, home, asked, text)
+    found = await _async_find(hass, home, asked, text, each)
     if found in (TOO_MANY, TOO_LONG_AGO, NOT_KEPT, NOT_READ):
         return f"{found} {speech}" if _needs_time(text) else speech
     return found
@@ -445,8 +507,9 @@ async def _async_find(
     home: Home,
     asked: list[tuple[State, Verb, bool]],
     text: str,
+    each: bool = False,
 ) -> str:
-    """Look all of these up, and say which did it last."""
+    """Look all of these up, and say which did it last, or when each of them did."""
     if "recorder" not in hass.config.components:
         return NOT_KEPT
     if len(asked) > MOST_TO_LOOK_UP:
@@ -475,6 +538,11 @@ async def _async_find(
         if said := _say(home, *found[0], text):
             home.happened = (state, on, change.when)
         return said or TOO_LONG_AGO
+    if each:
+        return " ".join(
+            _say(home, *one, "") or f"{say_name(home, one[0])}: {TOO_LONG_AGO}"
+            for one in found
+        )
     if happened := [one for one in found if one[3].when]:
         latest = max(happened, key=lambda one: one[3].when)
         home.shown = {latest[0].entity_id: latest[0]}

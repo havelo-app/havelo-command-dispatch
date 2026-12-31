@@ -126,7 +126,7 @@ from .over_time import (
     source_elsewhere,
     source_of,
 )
-from .past import ONLY_NOW, asks_past, async_add_time, show_locks
+from .past import ONLY_NOW, asks_past, async_add_time, each_named, show_locks
 from .periods import is_unread, past_period
 from .readings import (
     ALARM,
@@ -624,6 +624,12 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if (asked := _asks_how_it_was(home, text)) and not asks_calendar(text):
                 return await self._async_look_back(home, asked, user_input)
             past = asks_it and asks_past(text)
+            if past and (several := each_named(self.hass, home, text)):
+                home.show(several)
+                said = await async_add_time(self.hass, home, text, "", each=True)
+                if said and not said.startswith(ONLY_NOW):
+                    return said.strip(), False
+                home.shown = {}
             # "Is it locked" isn't about whether the door is closed.
             of_lock = past or (IS_IT.search(text) and not has_more_parts(text))
             speech, asks = of_lock and show_locks(self.hass, home, text), False
@@ -705,6 +711,12 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         text = asked.about
         speech, (sources, missing) = "", self._sources(home, text, user_input)
         if not sources:
+            if several := each_named(self.hass, home, text):
+                said = await async_answer_times(
+                    self.hass, home, asked, several, each=True
+                )
+                if said:
+                    return said, False
             speech = show_locks(self.hass, home, text)
             if not speech:
                 speech, asks = await self._async_act(home, text, user_input)
@@ -840,6 +852,10 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 self.hass, home, [action], text, user_input.context, here
             )
             return " ".join(outcome.said), False
+        if is_question(text) and STATE_WORDS.search(text):
+            if several := each_named(self.hass, home, text):
+                home.show(several)
+                return " ".join(say(self.hass, state) for state in several), False
         things = [d for d in (*home.devices, *home.others) if "sensor" not in d.domain]
         if found := self._levels(home, text, home.named(text, among=things)):
             return found, False

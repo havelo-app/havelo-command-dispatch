@@ -462,6 +462,14 @@ IS_SO = re.compile(
     r"|is|are|was|were|did|has|have)\b",
     re.IGNORECASE,
 )
+WHEN_DID = re.compile(
+    r"^\W*(tell me |let me know )?(when|what time) (did|was|were)\b", re.IGNORECASE
+)
+IS_LOCKED = re.compile(r"\b(un)?locked\b", re.IGNORECASE)
+# What a question goes on with: "when were the kettle", "and the lamp last on".
+THE_OTHER = re.compile(
+    r"^\W*(the|my|our|both|all)\b|\b(last|first|yesterday)\b", re.IGNORECASE
+)
 POINTS_BACK = re.compile(r"\b(it|them|they|that|those|these|this|one|ones)\b", re.I)
 NAMED_THING = re.compile(
     r"\b(?:the|my|our|his|her|their|\w+['’]s) (?:(?:last|next|first|other|only|same) )?(\w+)",
@@ -843,16 +851,29 @@ def _commands(part: str) -> bool:
     )
 
 
+def tells(part: str) -> bool:
+    """Whether this says what to do: "open the back door", not "the back door open"."""
+    if _asks(part) or not (verb := COMMANDS.search(part)):
+        return False
+    before = part[: verb.start()]
+    named = DOOR.search(before) or SAYS_WINDOW.search(before) or kinds_in(before)
+    return not named
+
+
 def _finishes(question: str, part: str) -> bool:
     """Whether a part without a verb is the rest of a question.
 
     "Is the lamp and the hall light on" asks about both. "Is it warm, and lights off"
     is a question and something to do.
     """
-    if COMMANDS.search(part) or not IS_SO.search(question):
+    if not (IS_SO.search(question) or WHEN_DID.search(question)):
         return False
-    is_open = kinds_in(question) and not STATE_WORDS.search(question)
-    return bool(is_open or re.match(r"\W*(the|my|our|both|all)\b", part, re.IGNORECASE))
+    if tells(part):
+        return False
+    # "Is the door locked" is all of a question, "how often did the door" isn't.
+    whole = any(p.search(question) for p in (STATE_WORDS, MOVES_DOOR, IS_LOCKED))
+    names_one = kinds_in(question) or DOOR.search(question)
+    return bool((names_one and not whole) or THE_OTHER.search(part))
 
 
 def questions_and_commands(home: Home, text: str) -> list[str]:

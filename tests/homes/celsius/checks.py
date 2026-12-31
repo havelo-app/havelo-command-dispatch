@@ -116,6 +116,11 @@ CHECKS = {
     "how long were the floor lamp and the bedside lamp on yesterday": lambda c, s: (
         not c
     ),
+    "is the back door or the gate open": says(
+        r"^Back Door is open\. Driveway Gate is closed\.$"
+    ),
+    # A question changes nothing, wherever it is split.
+    "when were the kettle and the floor lamp last on": says("^Kettle last turned on"),
     "is the gate open": says(r"^Driveway Gate is closed\.$"),
     "when was the gate last open": says(rf"(?i)^{DAY}.*, for \d+ "),
     "did the gate close": says(rf"^The gate has been closed since {DAY}"),

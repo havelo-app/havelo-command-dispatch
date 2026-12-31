@@ -73,6 +73,32 @@ CHECKS = {
     "how long were the closet light and the porch light on yesterday": says(
         "Porch Light was on for 5 hours", "Closet Light was on for 1 hour 30 minutes"
     ),
+    # Each one that they name, also those that didn't.
+    "when were the front door and the garage door last opened yesterday": is_said(
+        "Front Door last opened at 6:22 PM, for 2 minutes."
+        " Garage Door last opened at 5:36 PM, for 1 hour 9 minutes."
+    ),
+    "when did the front door and back door last open yesterday": is_said(
+        "Front Door last opened at 6:22 PM, for 2 minutes."
+        " Back Door stayed closed yesterday."
+    ),
+    "how often did the front door and the garage open yesterday": is_said(
+        "Front Door opened 4 times. Garage Door opened 3 times."
+    ),
+    "did the back door or the bedroom window open yesterday": is_said(
+        "Back Door stayed closed yesterday."
+        " Main Bedroom Window opened at 10:00 AM, for 30 minutes."
+    ),
+    "were the front door and the garage open at 6 pm yesterday": is_said(
+        "Front Door was closed at 6:00 PM. Garage Door was open from 5:36 to 6:45 PM."
+    ),
+    "when was the closet light and porch light last on": says(
+        "^Closet Light last turned on yesterday at 7:30 PM, for 1 hour 30 minutes",
+        "Porch Light last turned on yesterday at 6 PM, for 5 hours",
+    ),
+    "is the den window open and lock the front door": is_said(
+        "Den Window is open. I can't open, close or lock doors."
+    ),
     "how long was the front door unlocked yesterday": says("7 minutes, in two"),
     "how humid was the basement this past week": is_said(
         "Between 51% and 70%, and 61% on average."
@@ -159,6 +185,10 @@ DRAWN = {
         and "on" in h[0]["states"]
     ),
     "how often did the front door open this past week": lambda h: one(h, "times", 27),
+    "when were the front door and the garage door last opened yesterday": lambda h: (
+        [(one["entity_id"], len(one["times"])) for one in h]
+        == [("binary_sensor.front_door", 4), ("cover.garage_door", 3)]
+    ),
     "did the back door open yesterday": lambda h: one(h, "times", 0),
     "when did the smoke detector last go off": lambda h: one(h, "times", 1),
     "how humid was the basement this past week": lambda h: (
