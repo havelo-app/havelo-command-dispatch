@@ -13,9 +13,11 @@ from .home import Home
 from .over_time import (
     ADDS_UP,
     AVERAGE,
+    FIRST,
     HIGH,
     HOW_LONG,
     HOW_OFTEN,
+    LAST,
     LIMIT,
     LOW,
     STATE_IS,
@@ -92,6 +94,29 @@ def say_did(verb: Verb) -> str:
     return verb.last.replace("last ", "", 1)
 
 
+def _the_one(asked: Asked, times: list[Time]) -> Time | None:
+    """Return the only time they ask for, if that is the first or the last."""
+    began = [time for time in times if not time.before]
+    if not (began and asked.says(WHEN)):
+        return None
+    if asked.says(LAST):
+        return began[-1]
+    return began[0] if asked.says(FIRST) else None
+
+
+def _say_one(
+    asked: Asked, period: Period, verb: Verb, on: bool, time: Time, name: str
+) -> str:
+    """Say that time: "last opened at 6:22 PM", or "at 6:22 PM" without a name."""
+    moment = at_moment(time.start, period, dt_util.now())
+    if name:
+        did = verb.last if asked.says(LAST) else verb.last.replace("last", "first", 1)
+        moment = f"{name} {did} {moment}"
+    # How long a door was closed says nothing about when it closed.
+    ended = on and time.end < dt_util.as_utc(period.end)
+    return f"{moment}, for {say_length(time.length)}" if ended else moment
+
+
 def say_times(
     asked: Asked,
     period: Period,
@@ -124,6 +149,9 @@ def say_times(
         if asked.says(HOW_OFTEN) and not began:
             return f"{subject} {_stayed(verb)} {said}."
         return f"{subject} {_was(verb)} the whole time."
+    if one := _the_one(asked, times):
+        only = _say_one(asked, period, verb, on, one, "" if known else name)
+        return f"{_capital(only)}."
     total = sum((time.length for time in times), timedelta())
     if asked.says(HOW_OFTEN):
         if not began:
@@ -424,7 +452,7 @@ async def async_answer_times(
     hass: HomeAssistant, home: Home, asked: Asked, states: list[State]
 ) -> str:
     """Answer about devices that are on or off, open or closed. Empty if it can't."""
-    if asked.says(WHAT):
+    if asked.says(WHAT) and not asked.says(WHEN):
         # "What was playing" isn't about when.
         return ""
     about = []
@@ -496,7 +524,9 @@ def _say_several(
     parts = []
     for state, verbs, on, times, _ in did[:MOST_NAMED]:
         verb, name = verbs[0 if on else 1], say_name(home, state)
-        if asked.says(HOW_LONG):
+        if one := _the_one(asked, times):
+            parts.append(_say_one(asked, period, verb, on, one, name))
+        elif asked.says(HOW_LONG):
             parts.append(
                 f"{name} {_was(verb)} for {say_length(total[state.entity_id])}"
             )

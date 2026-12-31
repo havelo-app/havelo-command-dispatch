@@ -31,6 +31,9 @@ CHECKS = {
         "At 7:58 AM, 8:40 AM, 3:30 PM and 6:22 PM."
     ),
     "did the front door open yesterday": is_said("Yes, 4 times, last at 6:22 PM."),
+    "what was the last time the garage door opened this week": says(
+        r"^Yesterday at 5:36 PM, for 1 hour 9 minutes\.$"
+    ),
     "how often did the front door open this past week": says(
         r"^27 times, 9 of them on"
     ),

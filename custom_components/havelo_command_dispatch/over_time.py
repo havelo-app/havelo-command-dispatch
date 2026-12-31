@@ -29,7 +29,12 @@ HOW_LONG = re.compile(r"\bhow (long|much time|many (hours|minutes))\b", re.IGNOR
 HOW_OFTEN = re.compile(
     r"\bhow (often|many times|frequently)\b|\bnumber of times\b", re.IGNORECASE
 )
-WHEN = re.compile(r"\b(when|what times?)\b", re.IGNORECASE)
+WHEN = re.compile(
+    r"\b(when|what times?|what (was|is) the (last|first) time)\b", re.IGNORECASE
+)
+# They ask for only one of the times. "The first floor" isn't one.
+LAST = re.compile(r"\b(last|latest|most recent(ly)?)\b", re.IGNORECASE)
+FIRST = re.compile(r"\b(first(?! floor)|earliest)\b", re.IGNORECASE)
 HIGH = re.compile(
     r"\b(high|highest|max(imum)?|peak\w*|most|warmest|hottest|(warm|hot|humid|high|full) (did|does|has)"
     r"|above|over|exceed\w*|(got|get|gotten) (above|over|up))\b",
