@@ -243,16 +243,23 @@ def sum_up(points: Points, end: datetime) -> Numbers | None:
     return Numbers(points, low, max(known, key=lambda point: point[1]), average)
 
 
-def _round(value: float, unit: str) -> float:
+def _value_at(found: Numbers, at: datetime) -> float | None:
+    before = [value for when, value in found.points if when <= dt_util.as_utc(at)]
+    return before[-1] if before else None
+
+
+def as_said(value: float, unit: str) -> float:
+    """Round it the way it is said."""
     return round(value, 0 if unit == "%" or abs(value) >= 1000 else 1)
 
 
 def _bare(value: float, unit: str) -> str:
-    return f"{_round(value, unit):,.1f}".removesuffix(".0")
+    return f"{as_said(value, unit):,.1f}".removesuffix(".0")
 
 
-def _amount(value: float, unit: str) -> str:
-    return f"{_bare(value, unit)}{unit if unit == '%' else f' {unit}' if unit else ''}"
+def say_amount(value: float, unit: str) -> str:
+    """Return "70.6 °F" or "44%"."""
+    return f"{_bare(value, unit)}{unit if unit in ('%', '°') else f' {unit}' if unit else ''}"
 
 
 def say_numbers(
@@ -265,14 +272,13 @@ def say_numbers(
 
     def extreme(way: str, point: tuple[datetime, float]) -> str:
         when = at_moment(point[0], period, now)
-        return f"{way} to {_amount(point[1], unit)}{place} {when}"
+        return f"{way} to {say_amount(point[1], unit)}{place} {when}"
 
     if period.at:
-        at = dt_util.as_utc(period.at)
-        before = [value for when, value in found.points if when <= at]
-        if not before or before[-1] is None:
+        value = _value_at(found, period.at)
+        if value is None:
             return "I don't have a reading from then."
-        return f"{start}was {_amount(before[-1], unit)}{place} at {say_clock(at)}."
+        return f"{start}was {say_amount(value, unit)}{place} at {say_clock(period.at)}."
     limit = LIMIT.search(asked.about)
     if limit and asked.says(HOW_LONG):
         below = limit["how"].lower() in ("below", "under")
@@ -302,16 +308,16 @@ def say_numbers(
         return f"{'Yes' if yes else 'No'}, {subject} {got_up}."
     low, high = _bare(found.low[1], unit), _bare(found.high[1], unit)
     if low == high:
-        return f"{start}stayed at {_amount(found.high[1], unit)}{place}."
+        return f"{start}stayed at {say_amount(found.high[1], unit)}{place}."
     if asked.says(AVERAGE):
-        return f"{start}was {_amount(found.average, unit)}{place} on average."
+        return f"{start}was {say_amount(found.average, unit)}{place} on average."
     if asked.says(HIGH):
         return f"{start}{got_up}."
     if asked.says(LOW):
         return f"{start}{got_down}."
     first = f"{low}%" if unit == "%" else low
-    middle = _amount(found.average, unit)
-    between = f"between {first} and {_amount(found.high[1], unit)}{place}"
+    middle = say_amount(found.average, unit)
+    between = f"between {first} and {say_amount(found.high[1], unit)}{place}"
     was = f"{start}was {between}" if name else _capital(between)
     return f"{was}, and {middle} on average."
 
@@ -321,7 +327,7 @@ def say_total(
 ) -> str:
     """Say how much was used, and on which day the most."""
     now, total = dt_util.now(), sum(amount for _, amount in bars)
-    said = f"{f'{_capital(name)} used ' if name else ''}{_amount(total, unit)}"
+    said = f"{f'{_capital(name)} used ' if name else ''}{say_amount(total, unit)}"
     if not round(total, 2):
         return (
             f"{f'{_capital(name)} used nothing' if name else 'Nothing'} {period.said}."
@@ -407,7 +413,7 @@ def draw_numbers(
 
     def one(point: tuple[datetime, float]) -> dict[str, Any]:
         at = dt_util.as_local(point[0]).isoformat()
-        return {"value": _round(point[1], source.unit), "at": at}
+        return {"value": as_said(point[1], source.unit), "at": at}
 
     return _drawn(
         source.state,
@@ -416,7 +422,7 @@ def draw_numbers(
         points=[[round(when.timestamp()), value] for when, value in points],
         low=one(found.low),
         high=one(found.high),
-        average=_round(found.average, source.unit),
+        average=as_said(found.average, source.unit),
         marks=marks,
     )
 
@@ -616,13 +622,16 @@ async def async_answer_number(
     current = source.read(state) if period.than else None
     if current is not None:
         is_now = f"{_capital(name)} is" if name else "It's"
-        is_now = f"{is_now} {_amount(current, source.unit)}{source.place} now."
+        is_now = f"{is_now} {say_amount(current, source.unit)}{source.place} now."
         said = f"{is_now} {say_numbers(asked, period, source, found, 'it')}"
     else:
         said = say_numbers(asked, period, source, found, name)
     if not asked.period or current is not None:
         said = f"{said.removesuffix('.')} {period.said}."
     home.history += [draw_numbers(asked, source, period, found)]
+    number = _value_at(found, period.at) if period.at else found.average
+    if number is not None:
+        home.numbers.append(as_said(number, source.unit))
     return _with(said, say_cut_off(period, since))
 
 

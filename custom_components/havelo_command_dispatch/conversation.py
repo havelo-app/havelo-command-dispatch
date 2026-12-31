@@ -35,9 +35,11 @@ from .actions import (
     settle_rooms,
 )
 from .cameras import PERSON
+from .comparing import compare, compare_with_then, way_of
 from .const import CONF_MODEL, CONF_URL
 from .forms import (
     ACTIVITY,
+    AHEAD,
     ALL_OF_IT,
     ALL_OF_THEM,
     CALENDAR,
@@ -108,7 +110,12 @@ from .happened import (
     without_trip,
 )
 from .home import COMMON, KINDS, Device, Home, words
-from .looking_back import async_answer_number, async_answer_times, async_draw_last
+from .looking_back import (
+    as_said,
+    async_answer_number,
+    async_answer_times,
+    async_draw_last,
+)
 from .ollama import NonsenseError, async_chat, async_unload
 from .others import Others, about_music, busy_players, is_tv, join, the
 from .over_time import (
@@ -383,6 +390,29 @@ def _asks_how_it_was(home: Home, text: str, away: bool = False) -> Asked | None:
     )
 
 
+def _places(sources: list[Source], values: list[float]) -> list[tuple[str, float]]:
+    """Name what a number was measured at: "the Nursery", or "outside"."""
+    names = (s.place.strip() or s.room or s.state.name for s in sources)
+    return list(zip(names, values, strict=True))
+
+
+def _compare_then(asked: Asked, sources: list[Source], numbers: list[float]) -> str:
+    """Answer which was warmer, from the numbers that are said after it."""
+    units = {source.unit for source in sources}
+    measure = measure_of(asked.text)
+    if len(numbers) != len(sources) or len(units) != 1 or not measure:
+        return ""
+    unit = units.pop()
+    if not asked.period or not asked.period.than:
+        usual = "" if asked.period and asked.period.at else " on average"
+        return compare(asked.text, measure, unit, _places(sources, numbers), usual)
+    current = sources[0].read(sources[0].state)
+    if len(sources) > 1 or current is None:
+        return ""
+    current = as_said(current, unit)
+    return compare_with_then(asked.text, measure, unit, current, numbers[0])
+
+
 def _resumes_media(text: str) -> bool:
     """Whether this only asks to go on playing what was paused."""
     return bool(
@@ -623,6 +653,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             asks_it = is_question(text) or not COMMANDS.search(text)
             if (asked := _asks_how_it_was(home, text)) and not asks_calendar(text):
                 return await self._async_look_back(home, asked, user_input)
+            if found := self._compare_now(home, text, user_input):
+                return found, False
             past = asks_it and asks_past(text)
             if past and (several := each_named(self.hass, home, text)):
                 home.show(several)
@@ -737,12 +769,15 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         if sources:
             home.shown = {}
             home.show(s.state for s in sources if s.state.domain != "weather")
+            home.numbers = []
             said = [
                 await async_answer_number(
                     self.hass, home, asked, source, len(sources) == 1 and not missing
                 )
                 for source in sources[:MOST_AT_ONCE]
             ]
+            if not missing:
+                said.insert(0, _compare_then(asked, sources, home.numbers))
             return " ".join(filter(None, (*said, missing))), False
         states = list((home.among | home.shown).values())
         if not states:
@@ -752,6 +787,30 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             said = await async_add_time(self.hass, home, asked.text, speech)
             await async_draw_last(self.hass, home)
         return said, False
+
+    def _compare_now(
+        self, home: Home, text: str, user_input: conversation.ConversationInput
+    ) -> str:
+        """Answer "is the nursery warmer than the den" from their sensors."""
+        measure = measure_of(text)
+        if not (measure and way_of(text) and is_question(text)) or AHEAD.search(text):
+            return ""
+        sources, missing = self._sources(home, text, user_input)
+        values = [source.read(source.state) for source in sources]
+        same_unit = len({source.unit for source in sources}) == 1
+        if missing or not same_unit or None in values:
+            return ""
+        unit = "°" if measure == "temperature" else "%"
+        rounded = [round(value) for value in values]
+        said = compare(text, measure, unit, _places(sources, rounded), now=True)
+        if not said:
+            return ""
+        home.show(s.state for s in sources if s.state.domain != "weather")
+        parts = [
+            f"{value}{unit}{source.place or f' in {source.room}'}"
+            for source, value in zip(sources, rounded, strict=True)
+        ]
+        return f"{said} It's {join(parts)}."
 
     def _sources(
         self, home: Home, text: str, user_input: conversation.ConversationInput
@@ -795,6 +854,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             source = source_elsewhere(self.hass, home, text, measure)
             return ([source] if source else []), ""
         found, without = [], []
+        rooms.sort(key=lambda room: home.said_at(text, room))
         for room in rooms:
             reading = others.room_reading(room, measure)
             state = reading[1][0] if reading and reading[1] else None
@@ -806,9 +866,12 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 found.append(replace(source, room=the([room]), elsewhere=elsewhere))
             else:
                 without.append(room)
-        if OUTSIDE_AIR.search(text):
+        if air := OUTSIDE_AIR.search(text):
             source = source_elsewhere(self.hass, home, text, measure)
-            found += [replace(source, room="it")] if source else []
+            if source:
+                before = len(words(text[: air.start()]))
+                first = rooms and before < home.said_at(text, rooms[0])
+                found.insert(0 if first else len(found), replace(source, room="it"))
         if without:
             return found, f"I can't find a {measure} sensor in {the(without)}."
         lost = compares_with_other(home, text, rooms)

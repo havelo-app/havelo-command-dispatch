@@ -133,7 +133,7 @@ CHECKS = {
     ),
     "nursery vs den temperature last night": says("The Den was", "The Nursery was"),
     "is the nursery warmer than last night": says(
-        r"^It's 70\.6 °F now\. It was between 66\.4 and 70\.8 °F, .* last night\.$"
+        r"^Yes, [\d.]+ °F warmer than the average\. It's 70\.6 °F now\. It was between 66\.4 and 70\.8 °F, .* last night\.$"
     ),
     "how's the freezer compared to yesterday": says(
         r"^It's 0\.4 °F now\. It was between -1\.5 and 14\.5 °F"
@@ -144,7 +144,36 @@ CHECKS = {
         "The Nursery was between 66.4", "The Main Bedroom was between 67.2 and 69 °F"
     ),
     "was the nursery warmer than outside last night": says(
-        "The Nursery was between 66.4", "It was between 24 and .* °F outside"
+        r"^Yes, by [\d.]+ °F on average\. The Nursery was between 66.4",
+        "It was between 24 and .* °F outside",
+    ),
+    "was it colder outside than in the nursery last night": says(
+        r"^Yes, by [\d.]+ °F on average\. It was between 24 and .* °F outside"
+    ),
+    # The first one that they name is the one that they ask about.
+    "was the nursery warmer than the bedroom last night": says(
+        r"^Yes, by [\d.]+ °F on average\. The Nursery .* The Main Bedroom was between"
+    ),
+    "was the bedroom warmer than the nursery last night": says(
+        r"^No, it was [\d.]+ °F cooler on average\. The Main Bedroom .* The Nursery was"
+    ),
+    "which was colder last night, the nursery or the den": says(
+        r"^The Den, by [\d.]+ °F on average\. The Nursery was between"
+    ),
+    "was the nursery warmer than the den at 3 am": says(
+        r"^Yes, by [\d.]+ °F\. The Nursery was [\d.]+ °F at 3:00 AM\. The Den was"
+    ),
+    "was the basement more humid than the nursery yesterday": says(
+        r"^Yes, by 1[567]% on average\. The Basement was .* on average\.$"
+    ),
+    "is the basement more humid than the nursery": is_said(
+        "Yes, by 17%. It's 61% in the Basement and 44% in the Nursery."
+    ),
+    "is the den warmer than the nursery": is_said(
+        "No, it's 3° cooler. It's 68° in the Den and 71° in the Nursery."
+    ),
+    "tell me if the nursery was hotter than the office yesterday": says(
+        r"^Yes, by [\d.]+ °F on average\. .* The Home Office was .* on average\.$"
     ),
     # The Office has no such sensors, but there is also a Home Office.
     "how was the temperature of the nursery compared to the office last night": says(

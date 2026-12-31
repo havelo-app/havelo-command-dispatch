@@ -59,6 +59,7 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **How long was the garage open yesterday** | Adds up the times it was open |
 | **How often did the front door open this past week** | Counts them, and says which day had the most |
 | **How cold did the nursery get last night** | Says the lowest temperature, and when |
+| **Was the nursery warmer than the bedroom last night** | Says yes or no, by how much, and how warm each one was |
 | **How much energy did the dryer use this week** | Adds it up, and says if one day stands out |
 | **Was anyone in the backyard today** | Says how often the camera saw someone, and when |
 | **What happened while we were out** | Says who came by, what was open and if an alarm went off |

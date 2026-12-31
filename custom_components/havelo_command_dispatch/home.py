@@ -158,6 +158,8 @@ class Home:
         self.activity: dict[str, Any] = {}
         # And for why something changed.
         self.cause: dict[str, Any] = {}
+        # Each average or reading of the past that is said, to compare them.
+        self.numbers: list[float] = []
         # What last happened, which way it went and when.
         self.happened: tuple[State, bool, datetime | None] | None = None
 
@@ -449,6 +451,17 @@ class Home:
                 for name in map(words, (other, *self._aliases[other]))
             )
         ]
+
+    def said_at(self, text: str, room: str) -> int:
+        """Return where in a sentence a room is named, also by the end of its name."""
+        said = words(text)
+        for name in map(words, (room, *self._aliases.get(room, []))):
+            for at in range(len(name)):
+                part = name[at:]
+                for start in range(len(said)):
+                    if said[start : start + len(part)] == part:
+                        return start
+        return len(said)
 
     def rooms_in(self, text: str) -> list[str]:
         """Find rooms the person named."""

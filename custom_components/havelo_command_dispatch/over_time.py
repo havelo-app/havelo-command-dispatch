@@ -86,7 +86,9 @@ MEASURES = {
         r"\b(temperatures?|temps?|degrees?|warm\w*|hot\w*|cold\w*|cool\w*|chilly|freez(e|ing))\b",
         re.IGNORECASE,
     ),
-    "humidity": re.compile(r"\b(humid\w*|damp\w*|muggy|dry|driest)\b", re.IGNORECASE),
+    "humidity": re.compile(
+        r"\b(humid\w*|damp\w*|muggy|dry|drier|driest)\b", re.IGNORECASE
+    ),
 }
 # Without a question, only these ask for it. "Make it warm like last night" doesn't.
 SPEAKS_OF = re.compile(
@@ -97,7 +99,7 @@ COMPARES = re.compile(r"\b(compar\w+|versus|vs)\b", re.IGNORECASE)
 # What is left when two things are compared, and says nothing about which.
 _OF_COMPARING = set(
     "than compare compared comparison comparing versus vs difference different between"
-    " average outside outdoors inside".split()
+    " average outside outdoors inside more less much higher lower tell know whether".split()
 )
 OUTSIDE_AIR = re.compile(r"\b(outside|outdoors)\b", re.IGNORECASE)
 IT_WAS = re.compile(r"\b(did|was|has) it\b", re.IGNORECASE)

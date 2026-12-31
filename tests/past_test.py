@@ -11,6 +11,10 @@ from homeassistant.core import State
 from homeassistant.util import dt as dt_util
 
 sys.path.insert(0, "/config")
+from custom_components.havelo_command_dispatch.comparing import (  # noqa: E402
+    compare,
+    compare_with_then,
+)
 from custom_components.havelo_command_dispatch.forms import (  # noqa: E402
     tidy,
 )
@@ -413,7 +417,58 @@ for text, wanted, now in QUESTIONS:
     right += (good := got == wanted and whole)
     if not good:
         print("FAIL", text, "|", got, "not", wanted, "|", asked and asked.about)
-tables = (CASES, TEXTS, WANTED, TIMES, TRIPS, WHILE_OUT, NAMED, UP_LATE, QUESTIONS)
+# What the numbers of the den, the attic and the hall say about each question.
+COMPARED = {
+    ("was the den warmer than the attic", 68, 66.5): "Yes, by 1.5 °F on average.",
+    ("was the den warmer than the attic", 66, 68): "No, it was 2 °F cooler on average.",
+    ("was the den warmer than the attic", 68, 68): (
+        "No, they were the same on average."
+    ),
+    ("was it colder in the den than the attic", 66, 68): "Yes, by 2 °F on average.",
+    ("how much warmer was the den than the attic", 68, 66): "By 2 °F on average.",
+    ("how much warmer was the den than the attic", 66, 68): (
+        "The den was 2 °F cooler on average."
+    ),
+    (
+        "which was warmer, the den or the attic",
+        66,
+        68,
+    ): "The attic, by 2 °F on average.",
+    ("was the den or the attic colder", 66, 68): "The den, by 2 °F on average.",
+    (
+        "which was colder, the den or the attic",
+        68,
+        68,
+    ): "They were the same on average.",
+    ("was the den warmer than the attic and the hall", 68, 66, 67): (
+        "Yes, by at least 1 °F on average."
+    ),
+    ("was the den warmer than the attic and the hall", 68, 66, 69): (
+        "No, the hall was warmer on average."
+    ),
+    ("were the den and the attic warmer than the hall", 68, 66, 67): "",
+    ("which was warmest, the den, the attic or the hall", 68, 66, 69): "",
+    ("how were the den and the attic", 68, 66): "",
+}
+for (text, *numbers), wanted in COMPARED.items():
+    places = list(zip(("the den", "the attic", "the hall"), numbers, strict=False))
+    got = compare(text, "temperature", "°F", places, " on average")
+    right += (good := got == wanted)
+    if not good:
+        print("FAIL", text, numbers, "|", got, "not", wanted)
+THEN = {
+    ("is it warmer than yesterday", 70, 68): "Yes, 2 °F warmer than the average.",
+    ("is it warmer than yesterday", 68, 70): "No, it's 2 °F cooler than the average.",
+    ("is it warmer than yesterday", 70, 70): "No, it's the same as the average.",
+    ("how is it compared to yesterday", 70, 68): "",
+}
+for (text, *numbers), wanted in THEN.items():
+    got = compare_with_then(text, "temperature", "°F", *numbers)
+    right += (good := got == wanted)
+    if not good:
+        print("FAIL", text, numbers, "|", got, "not", wanted)
+tables = (COMPARED, THEN)
+tables += (CASES, TEXTS, WANTED, TIMES, TRIPS, WHILE_OUT, NAMED, UP_LATE, QUESTIONS)
 total = sum(map(len, tables)) + 1
 print(f"=== {right} of {total} about the past")
 sys.exit(right != total)
