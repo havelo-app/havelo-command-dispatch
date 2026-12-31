@@ -293,7 +293,7 @@ def in_parts(times: list[Time], period: Period) -> list[Time]:
     ]
 
 
-def _look_up_times(
+def look_up_times(
     hass: HomeAssistant, state: State, on: bool, period: Period, added: datetime | None
 ) -> tuple[list[Time], datetime]:
     start, end = dt_util.as_utc(period.start), dt_util.as_utc(period.end)
@@ -441,7 +441,7 @@ async def async_read_times(
     entry = er.async_get(hass).async_get(state.entity_id)
     added = entry.created_at if entry else None
     return await async_read(
-        hass, _look_up_times, state.entity_id, state, on, period, added
+        hass, look_up_times, state.entity_id, state, on, period, added
     )
 
 
