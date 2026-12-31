@@ -19,6 +19,7 @@ from homeassistant.helpers import intent
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from . import to_do
 from .actions import (
     ALL_OFF,
     DOMAINS,
@@ -42,13 +43,17 @@ from .forms import (
     AHEAD,
     ALL_OF_IT,
     ALL_OF_THEM,
+    BUY,
     CALENDAR,
     CAMERA,
     CHAT,
     CLOCK,
     COMMANDS,
+    DO,
     DOMAIN_KINDS,
+    DONE,
     DOWN,
+    ELSE,
     FITS,
     FITTING,
     HAPPENED,
@@ -86,6 +91,7 @@ from .forms import (
     may_name_place,
     moves_door,
     names_unknown,
+    needs_schema,
     needs_wide,
     opening,
     pick_schema,
@@ -176,7 +182,7 @@ THINGS = {
     "humidifier": "a humidifier",
     "TV or speaker": "a TV or speaker that plays, pauses and changes volume",
     "vacuum": "a robot vacuum",
-    "list": "a shopping list",
+    "list": "a shopping list and to-do lists",
 }
 # Small talk changes nothing, so it must never say that it did or will.
 CLAIMS = re.compile(
@@ -423,9 +429,27 @@ def _resumes_media(text: str) -> bool:
     )
 
 
-def _is_left_to_us(text: str, result: Any) -> bool:
+LIST_SENTENCES = {
+    "HassListAddItem": "add",
+    "HassShoppingListAddItem": "add",
+    "HassListCompleteItem": "remove",
+    "HassShoppingListCompleteItem": "remove",
+}
+MORE_ITEMS = re.compile(r"[,&+]|\b(and|plus)\b", re.IGNORECASE)
+
+
+def _is_left_to_us(
+    home: Home, text: str, listed: list[dict[str, Any]], result: Any
+) -> bool:
     """Skip what Home Assistant leaves to other AI agents, and what it misreads."""
     name = result.intent.name
+    # It adds what is on the list already once more, and "milk and eggs" as one thing.
+    if (do := LIST_SENTENCES.get(name)) and home.has("todo"):
+        said = {key: str(slot.value) for key, slot in result.entities.items()}
+        if not MORE_ITEMS.search(said["item"]):
+            named = {"device": said["name"]} if "name" in said else {}
+            listed.append({"what": "list", "do": do, "items": [said["item"]], **named})
+        return True
     # It takes "turn the lights way down" for the volume.
     return name in (intent.INTENT_GET_STATE, "HassMediaSearchAndPlay") or (
         "Volume" in name and kinds_in(text) != {"TV or speaker"}
@@ -509,6 +533,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         resumes = _resumes_media(heard)
         # Home Assistant would open a door that is called by its full name.
         door = about_door(heard) or home.names_door(heard)
+        # A plain sentence about a list doesn't need the AI.
+        listed: list[dict[str, Any]] = []
         exact = not (
             # Home Assistant takes "the living room one" for a brightness of 1%.
             ((waiting or "one" in words(heard)) and _only_names(home, heard))
@@ -523,7 +549,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 self.hass,
                 user_input,
                 chat_log,
-                intent_filter=partial(_is_left_to_us, user_input.text),
+                intent_filter=partial(_is_left_to_us, home, user_input.text, listed),
             )
         ):
             _LOGGER.debug("%s: Home Assistant's own sentence", heard)
@@ -537,7 +563,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             return conversation.ConversationResult(
                 response=response, conversation_id=chat_log.conversation_id
             )
-        if exact and self._is_plain(home, heard):
+        if exact and not listed and self._is_plain(home, heard):
             result = await conversation.async_converse(
                 self.hass,
                 user_input.text,
@@ -565,6 +591,12 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 speech = "Okay, never mind."
             elif SOUNDS.match(heard) and not (waiting and waiting.offer):
                 speech = NOT_HEARD
+            elif listed:
+                here = self._room_of(user_input)
+                outcome = await async_run(
+                    self.hass, home, listed[-1:], text, user_input.context, here
+                )
+                speech, asks = " ".join(outcome.said), outcome.asks
             else:
                 speech, asks = await self._async_answer(home, text, user_input)
             failed = False
@@ -600,6 +632,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             extra["choices"] = list(dict.fromkeys(home.choices))
         if home.events:
             extra["events"] = home.events
+        if home.todo:
+            extra["todo"] = home.todo
         if home.history:
             extra["history"] = home.history
         if home.activity:
@@ -1376,6 +1410,17 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         if what in kinds_in(text) or MEANS.get(what, set()) & set(words(text)):
             return True
         thing = THINGS.get(what)
+        if what == "list" and (items := action.get("items")):
+            answer = await self._async_ask(
+                home,
+                f'"{text}" {join(items)}: {BUY}, {DO}, {DONE}, or {ELSE}?',
+                needs_schema(),
+            )
+            # It takes "we have milk now" for something to add, until it is asked.
+            if answer["answer"] == DONE:
+                action["do"] = "remove"
+            action["about"] = to_do.TO_DO if answer["answer"] == DO else to_do.TO_BUY
+            return answer["answer"] != ELSE
         if what == "scene":
             # Nothing says what a scene does, except its name.
             if not home.hints_at(text, action.get("name") or ""):

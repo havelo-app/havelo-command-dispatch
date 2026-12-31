@@ -146,6 +146,7 @@ class Home:
         self.unchanged: dict[str, State] = {}
         self.choices: list[str] = []
         self.events: list[dict[str, Any]] = []
+        self.todo: dict[str, Any] | None = None
         # What the AI made of a question about cameras.
         self.look: Look | None = None
         # And of one about all that happened.

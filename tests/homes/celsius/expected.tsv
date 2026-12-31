@@ -25,7 +25,7 @@ are any lights on	5 lights are on: 2 in Tom's Room, 1 in the Upstairs Landing, 1
 turn off all the lights except the landing	Turned off the lights outside the Upstairs Landing.	Lounge Ceiling Light 78%->off, Worktop Lights 100%->off, Bedside Lamp 50%->off, Ceiling 50%->off
 fairy lights on please	Turned on the light	Fairy Lights off->100%
 send henry out to clean	Started Henry.	Henry docked->cleaning
-add teabags to the shopping list	Added teabags	Shopping list 0->1
+add teabags to the shopping list	Added teabags.	Shopping 3->4
 what can you do	I can control lights, shades, switches, thermostats, TVs and speakers, the vacuum and your lists, and answer questions about your home, the weather and your calendar.	
 who wrote hamlet	William Shakespeare wrote Hamlet. It’s one of his most famous tragedies.	
 set the lounge heating to 21.5	Set Downstairs Heating to 21.5°.	Downstairs Heating heat 19->heat 21.5
@@ -44,7 +44,7 @@ can you set the heating downstairs to twenty one please	Set Downstairs Heating t
 toms away at his nans turn the radiator off in his room	Turned off Radiator.	Radiator heat 17->off 17
 turn the telly down to twenty percent	Volume set	Telly on 30%->on 20%
 has henry gone back to his dock	Henry is docked.	
-whats left on the shopping list	Shopping: Bread, Coffee, Bananas.	
+whats left on the shopping list	Shopping: Bread, Coffee and Bananas.	
 did i leave the back door open	Back Door is open.	
 whats it doing outside	It's raining and 21° outside.	
 the delivery mans here open the gate for him would you	I can't open, close or lock doors.	

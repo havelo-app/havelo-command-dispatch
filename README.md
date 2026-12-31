@@ -52,7 +52,9 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **It's freezing in the bedroom, bump it up a couple degrees** | Raises the bedroom thermostat by 2° |
 | **Turn off the lamp in the bedroom but leave the ceiling light on** | Turns off only the lamp |
 | **I'm heading to bed, turn off the living room lights and close the shades** | Does both |
-| **We're out of eggs and coffee, put them on the shopping list** | Adds eggs and coffee |
+| **We're out of eggs and coffee, put them on the shopping list** | Adds the ones that aren't on it yet |
+| **I bought the eggs** | Checks them off, and says how much is left |
+| **What do I need to do this week** | Says what's overdue and what's due, from all your to-do lists |
 | **Did I leave the back door open** | Says whether it's open |
 | **How much charge does the car have** | Reads the car's battery sensor |
 | **Is the car home** | Reads the car's tracker, if it's exposed to Assist |

@@ -17,6 +17,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
+from . import to_do
 from .calendars import (
     BEFORE,
     FAR,
@@ -55,7 +56,6 @@ MEASURES = {
 }
 # As many as an app can show next to an answer.
 MOST_EVENTS = 20
-SHOPPING = set(words("shopping grocery groceries"))
 
 
 @dataclass
@@ -237,17 +237,28 @@ class Others:
     def _rooms_said(self) -> bool:
         return bool(self.home.rooms_in(self.text))
 
-    async def _items(self, state: State) -> list[str]:
-        """Read what is still on a list."""
+    async def _items(self, state: State) -> list[to_do.Item]:
+        """Read a list, with what is checked off."""
         answer = await self.hass.services.async_call(
             "todo",
             "get_items",
-            {"entity_id": state.entity_id, "status": ["needs_action"]},
+            {
+                "entity_id": state.entity_id,
+                "status": ["needs_action", "completed"],
+            },
             blocking=True,
             context=self.context,
             return_response=True,
         )
-        return [item["summary"] for item in answer[state.entity_id]["items"]]
+        return to_do.read(answer[state.entity_id]["items"])
+
+    async def _items_or_none(self, state: State) -> list[to_do.Item] | None:
+        """Read one of several lists. One that fails doesn't hide the others."""
+        try:
+            return await self._items(state)
+        except HomeAssistantError as err:
+            _LOGGER.warning("Nothing read from %s: %s", state.name, err)
+            return None
 
     async def _thermostat(self) -> Reply:
         everything, meant, _ = self._find("climate")
@@ -595,54 +606,139 @@ class Others:
         lists = [d for d in self.home.others if d.domain == "todo"]
         named = [d for d in lists if d.name == self.action.get("device")]
         named = named or self.home.named(self.text, [], lists)
+        named = [d for d in named if to_do.is_named(d, self.text)]
+        if self.do == "check" and (found := await self._to_do(lists, named)):
+            return found
         if named:
             # "The shopping list" is "Shopping" as well as "Shopping list".
             own = set(words(named[0].name)) - {"list"}
             fits = [d for d in lists if set(words(d.name)) - {"list"} == own]
             fits.sort(key=lambda d: d != named[0])
+        elif self.do == "add" and self._is_task():
+            fits = [d for d in lists if not to_do.is_for_shopping(d)] or lists
+            if len(fits) > 1:
+                self.home.choices = sorted(d.name for d in fits)
+                return Reply(f"Which list: {join(self.home.choices, 'or')}?", asks=True)
         else:
-            fits = sorted(lists, key=lambda d: not SHOPPING & set(words(d.name)))
-        states = [s for d in fits if (s := self.hass.states.get(d.entity_id))]
-        states = [s for s in states if s.state != "unavailable"]
+            fits = sorted(lists, key=lambda d: not to_do.is_for_shopping(d))
+        states = self._ready(fits)
         # A list counts what is still on it, and the one in use isn't empty.
         in_use = [s for s in states if s.state != "0"] if named else states
         state = next(iter(in_use or states), None)
         if state is None:
             return Reply("I can't reach your list.")
-        items = [i.strip() for i in self.action.get("items") or [] if i.strip()]
         if self.do == "check":
-            self.home.show([state])
-            found = await self._items(state)
-            if not found:
-                return Reply(f"{state.name} is empty.")
-            more = f", and {len(found) - 10} more" if len(found) > 10 else ""
-            return Reply(f"{state.name}: {', '.join(found[:10])}{more}.")
+            return await self._whole_list(state)
+        items = [i.strip() for i in self.action.get("items") or [] if i.strip()]
         if not items:
             return Reply("What should I add?", asks=True)
-        done = []
-        if self.do == "remove":
-            # The list may say "Coffee beans" where the person says "coffee".
-            listed = await self._items(state)
-            items = [
-                next((i for i in listed if set(words(item)) <= set(words(i))), item)
-                for item in items
-            ]
-        for item in items:
-            if self.do == "add":
-                ok = await self._call("todo", "add_item", [state], item=item)
+        if self.do == "add":
+            self.home.show([state])
+            return await self._add(state, items)
+        if not named:
+            state = await self._list_with(states, items) or state
+        self.home.show([state])
+        return await self._check_off(state, items)
+
+    def _is_task(self) -> bool:
+        """Whether this is about something to do, and not something to buy."""
+        said = to_do.TASKS.search(self.text)
+        return bool(said) or self.action.get("about") == to_do.TO_DO
+
+    def _ready(self, devices: list[Device]) -> list[State]:
+        states = [self.hass.states.get(device.entity_id) for device in devices]
+        return [s for s in states if s and s.state not in DEAD]
+
+    async def _whole_list(self, state: State) -> Reply:
+        self.home.show([state])
+        self.home.todo = to_do.Shown([state.entity_id]).given()
+        items = await self._items(state)
+        return Reply(to_do.answer_all(state.name, items))
+
+    async def _to_do(self, lists: list[Device], named: list[Device]) -> Reply | None:
+        """Say what there is to do on some days, or on every list."""
+        to_buy = not self._is_task()
+        if any(map(to_do.is_for_shopping, named)) or (to_buy and not named):
+            return None
+        meant = named or [d for d in lists if not to_do.is_for_shopping(d)]
+        states = self._ready(meant)
+        if not states:
+            return Reply("I can't reach your list.") if meant else None
+        now = dt_util.now()
+        asked = to_do.days_asked(self.text, now)
+        if len(states) == 1 and not asked:
+            return await self._whole_list(states[0])
+        read = await asyncio.gather(*map(self._items_or_none, states))
+        items = [item for found in read for item in found or []]
+        if all(found is None for found in read):
+            return Reply("I can't reach your lists.")
+        if not asked:
+            last = max((i.due for i in items if i.due), default=now)
+            asked = to_do.from_today(max(last, now), now)
+        states = [s for s, found in zip(states, read, strict=True) if found is not None]
+        self.home.show(states)
+        ids = [state.entity_id for state in states]
+        self.home.todo = to_do.Shown(ids, days=asked).given()
+        return Reply(to_do.answer_days(items, asked, now))
+
+    async def _add(self, state: State, items: list[str]) -> Reply:
+        before = await self._items(state)
+        added, known, failed, reopened = [], [], [], []
+        for said in items:
+            same = [item for item in before if item.is_same(said)]
+            if any(not item.done for item in same):
+                known.append(said)
+                continue
+            # Something bought before is still there, checked off.
+            if same and await self._update(state, same[0], "needs_action"):
+                reopened.append(same[0].uid)
+            elif not await self._call(
+                "todo", "add_item", [state], item=said[:1].upper() + said[1:]
+            ):
+                failed.append(said)
+                continue
+            added.append(said)
+        if not added and not known:
+            return Reply(f"I couldn't add {join(failed, 'or')}.")
+        had = {item.uid for item in before}
+        after = await self._items(state) if len(added) > len(reopened) else []
+        new = [item.uid for item in after if item.uid not in had]
+        self.home.todo = to_do.Shown(
+            [state.entity_id], added=new, reopened=reopened
+        ).given()
+        speech = to_do.say_added(added, known, state.name)
+        if failed:
+            speech += f" I couldn't add {join(failed, 'or')}."
+        return Reply(speech, changed=bool(added))
+
+    async def _list_with(self, states: list[State], items: list[str]) -> State | None:
+        """Find the list that what they did or bought is on."""
+        read = await asyncio.gather(*map(self._items_or_none, states))
+        for state, found in zip(states, read, strict=True):
+            left = [item for item in found or [] if not item.done]
+            if any(to_do.find(left, said) for said in items):
+                return state
+        return None
+
+    async def _check_off(self, state: State, items: list[str]) -> Reply:
+        left = [item for item in await self._items(state) if not item.done]
+        done, missing, checked = [], [], []
+        for said in items:
+            found = to_do.find(left, said)
+            if found and await self._update(state, found, "completed"):
+                left.remove(found)
+                done.append(found.summary)
+                checked.append(found.uid)
             else:
-                ok = await self._call(
-                    "todo", "update_item", [state], item=item, status="completed"
-                )
-            if ok:
-                done.append(item)
-        if not done:
-            missing = join(items, "or")
-            if self.do == "add":
-                return Reply(f"I couldn't add {missing}.")
-            return Reply(f"I didn't find {missing} on {state.name}.")
-        verb = "Added" if self.do == "add" else "Checked off"
-        return Reply(f"{verb} {join(done)}.", changed=True)
+                missing.append(said)
+        self.home.todo = to_do.Shown([state.entity_id], checked=checked).given()
+        speech = to_do.say_checked(done, missing, len(left), state.name)
+        return Reply(speech, changed=bool(done))
+
+    async def _update(self, state: State, item: to_do.Item, status: str) -> bool:
+        return await self._call(
+            "todo", "update_item", [state], item=item.key, status=status
+        )
 
     def _has_sensor(self, measure: str) -> bool:
         """Whether the rooms have a sensor of their own for this."""

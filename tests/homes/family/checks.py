@@ -23,7 +23,64 @@ LAST_NIGHT = is_said(
     " opened once, and Alex came home."
 )
 
+
+def has_changed(speech, count):
+    """Check the answer, and how much is left on the list it changed."""
+    return lambda c, s: (
+        s == speech and [new["state"] for _, new in c.values()] == [str(count)]
+    )
+
+
+WEEK = is_said(
+    "Seven things. Call the plumber was due yesterday, and two things are for today."
+)
+TODAY = is_said(
+    "Call the plumber was due yesterday. Three things today: Water the plants,"
+    " Pay the gas bill at 3:30 PM and Order air filters."
+)
+
 CHECKS = {
+    "what do I need to do this week": WEEK,
+    "anything on our to-do lists for this week": WEEK,
+    "what chores are left this week": WEEK,
+    "what do I need to do today": TODAY,
+    "which jobs do we still have to get done today": TODAY,
+    "what's due tomorrow": is_said("One thing tomorrow: Take the bins out."),
+    "what's on the house list": is_said(
+        "House: Call the plumber, Water the plants, Take the bins out and Order air filters."
+    ),
+    "is anything overdue": is_said(
+        "Eight things. Call the plumber was due yesterday, and two things are for today."
+    ),
+    "add clean the gutters to my to-do list": is_said(
+        "Which list: Bills, Family or House?"
+    ),
+    "don't let me forget to call grandma": is_said(
+        "Which list: Bills, Family or House?"
+    ),
+    "what's on the shopping list": is_said(
+        "Shopping: Milk, Eggs, Coffee beans, Olive oil and Dishwasher tablets."
+    ),
+    "what do we need from the store": is_said(
+        "Shopping: Milk, Eggs, Coffee beans, Olive oil and Dishwasher tablets."
+    ),
+    "add bread, butter and milk to the shopping list": has_changed(
+        "Added bread and butter. Milk was already on it.", 7
+    ),
+    # Home Assistant knows these two sentences, but would add milk once more.
+    "add milk to my shopping list": is_said("Milk is already on Shopping."),
+    "add bread to my shopping list": has_changed("Added bread.", 6),
+    "we're out of milk": is_said("Milk is already on Shopping."),
+    "I got the milk and the eggs": has_changed("Checked off Milk and Eggs. 3 left.", 3),
+    "I got some eggs": has_changed("Checked off Eggs. 4 left.", 4),
+    "we ran out of milk": is_said("Milk is already on Shopping."),
+    "the library books are back": has_changed(
+        "Checked off Return the library books. 1 left.", 1
+    ),
+    "we have milk now": has_changed("Checked off Milk. 4 left.", 4),
+    "I bought coffee and bananas": has_changed(
+        "Checked off Coffee beans. 4 left. I didn't find bananas.", 4
+    ),
     "is the car home": is_said("Yes, Volvo is home."),
     "is the volvo gone": is_said("No, Volvo is home."),
     "where is my car": is_said("Volvo is home."),

@@ -9,6 +9,7 @@ from homeassistant.util import dt as dt_util
 from .cameras import SEES
 from .home import COMMON, KINDS, Device, Home, words
 from .periods import past_period
+from .to_do import TO_BUY, TO_DO
 from .weather import ABOUT, WHEN
 
 CHAT = "chat"
@@ -81,7 +82,8 @@ READING = re.compile(
 # Only a shortcut past the first step: without these words, the AI still gets there.
 WIDE_HINTS = re.compile(
     r"\b(freezing|cold|colder|chilly|temperature|temp|warmer|loud|louder|quiet|quieter|noisy"
-    r"|playing|song|warm (?:up|it|the|my|this)|vacuum|humid|humidity|groceries|store)\b",
+    r"|playing|song|warm (?:up|it|the|my|this)|vacuum|humid|humidity|groceries|store"
+    r"|(?:have|has|need|needs|left|got) to do|to-do|chores?|tasks?|errands?|due|overdue)\b",
     re.IGNORECASE,
 )
 # A question about lights, shades, fans or switches has one of these, or names one.
@@ -368,6 +370,8 @@ ALL_OF_THEM = "all of them"
 NONE_OF_THESE = "none of these"
 NO_ROOM = "no such room"
 FITS = "can do it"
+BUY, DO = "need to buy", "need to do"
+DONE, ELSE = "already got or did", "not for a list"
 EVERY_CAMERA, NO_CAMERA, LIVE = "every camera", "no such camera", "live view"
 # When something happened, for the AI to choose from.
 WHILE_AWAY, OVERNIGHT = "while away", "overnight"
@@ -1182,6 +1186,11 @@ def room_schema(home: Home) -> dict[str, Any]:
     return _answer(place={"type": "string"}, room=_choice(*home.rooms, NO_ROOM))
 
 
+def needs_schema() -> dict[str, Any]:
+    """Describe the answer to whether something still belongs on a list."""
+    return _answer(answer=_choice(BUY, DO, DONE, ELSE))
+
+
 def fits_schema() -> dict[str, Any]:
     """Describe the answer to FITS_PROMPT."""
     return _answer(wants={"type": "string"}, device=_choice(FITS, "cannot do it"))
@@ -1292,7 +1301,13 @@ def schema(home: Home, text: str, wide: bool) -> dict[str, Any]:
     if "todo" in kinds:
         items = {"type": "array", "maxItems": 5, "items": {"type": "string"}}
         form(["list"], ["add", "remove"], {"items": items}, required=("items",))
-        form(["list"], ["check"], {})
+        about = _choice(TO_BUY, TO_DO)
+        form(
+            ["list"],
+            ["check"],
+            {"about": about},
+            required=("about",),
+        )
     readings = ("sensor", "binary_sensor", "cover")
     if check and kinds & set(readings):
         measures = (

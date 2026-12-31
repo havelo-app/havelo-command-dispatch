@@ -94,14 +94,16 @@ def read(calendar_id: str, name: str, found: Iterable[dict[str, Any]]) -> list[E
     return events
 
 
-def _clock(when: datetime) -> str:
+def say_clock(when: datetime) -> str:
+    """Say a time without its day."""
     if not when.minute and when.hour in (0, 12):
         return "noon" if when.hour else "midnight"
     minutes = f":{when.minute:02}" if when.minute else ""
     return f"{(when.hour - 1) % 12 + 1}{minutes} {'AM' if when.hour < 12 else 'PM'}"
 
 
-def _day(when: datetime, now: datetime) -> str:
+def say_day(when: datetime, now: datetime) -> str:
+    """Say a day that is still to come."""
     away = (when.date() - now.date()).days
     if away in (0, 1):
         return ("today", "tomorrow")[away]
@@ -114,8 +116,8 @@ def _day(when: datetime, now: datetime) -> str:
 def say_moment(when: datetime, now: datetime) -> str:
     """Say a time, with its day unless that is today."""
     if when.date() == now.date():
-        return f"at {_clock(when)}"
-    return f"{_day(when, now)} at {_clock(when)}"
+        return f"at {say_clock(when)}"
+    return f"{say_day(when, now)} at {say_clock(when)}"
 
 
 def stretch(text: str, guess: str, now: datetime) -> Stretch:
@@ -158,16 +160,17 @@ def _say(event: Event, now: datetime, asked: Stretch | None) -> str:
         if asked and asked.one_day:
             return f"{event.summary} all day"
         first = max(event.start, asked.start if asked else now)
-        return f"{event.summary} {_day(first, now)}"
+        return f"{event.summary} {say_day(first, now)}"
     if begun:
         return f"{event.summary} until {say_moment(event.end, now).removeprefix('at ')}"
     if asked and asked.one_day:
-        return f"{event.summary} at {_clock(event.start)}"
-    return f"{event.summary} {_day(event.start, now)} at {_clock(event.start)}"
+        return f"{event.summary} at {say_clock(event.start)}"
+    return f"{event.summary} {say_day(event.start, now)} at {say_clock(event.start)}"
 
 
-def _join(said: list[str]) -> str:
-    return " and ".join(filter(None, (", ".join(said[:-1]), said[-1])))
+def join_all(said: list[str], word: str = "and") -> str:
+    """Join for speech, and keep what is said twice."""
+    return f" {word} ".join(filter(None, (", ".join(said[:-1]), said[-1])))
 
 
 def _in_order(events: Iterable[Event]) -> list[Event]:
@@ -240,4 +243,4 @@ def answer_days(
         said.append(f"{more} more")
     how_many = COUNTS[count] if count < len(COUNTS) else str(count)
     noun = "event" if count == 1 else "events"
-    return f"{how_many} {noun} {asked.said}: {_join(said)}.", events
+    return f"{how_many} {noun} {asked.said}: {join_all(said)}.", events

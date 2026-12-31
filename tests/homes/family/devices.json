@@ -26,5 +26,9 @@
 {"id": "binary_sensor.hall_motion", "domain": "binary_sensor", "name": "Hall Motion", "area": "Hall", "state": "off", "x": true, "attrs": {"device_class": "motion"}, "seg": false, "history": [["off", "9 12:00"], ["on", "1 21:00"], ["off", "1 21:01"]]},
 {"id": "light.kitchen", "domain": "light", "name": "Kitchen Light", "area": "Kitchen", "state": "off", "x": true, "attrs": {}, "seg": false, "history": [["off", "9 12:00"], ["on", "1 21:00"], ["off", "1 22:00"]]},
 {"id": "light.den", "domain": "light", "name": "Den Light", "area": "Den", "state": "off", "x": true, "attrs": {}, "seg": false},
-{"id": "climate.hall", "domain": "climate", "name": "Hall Thermostat", "area": "Hall", "state": "heat", "x": true, "attrs": {"current_temperature": 69, "temperature": 70}, "seg": false}
+{"id": "climate.hall", "domain": "climate", "name": "Hall Thermostat", "area": "Hall", "state": "heat", "x": true, "attrs": {"current_temperature": 69, "temperature": 70}, "seg": false},
+{"id": "todo.shopping", "domain": "todo", "name": "Shopping", "area": null, "state": "5", "x": true, "attrs": {}, "seg": false, "items": [["Milk"], ["Eggs"], ["Coffee beans"], ["Olive oil"], ["Dishwasher tablets"]], "done": ["Bread"]},
+{"id": "todo.house", "domain": "todo", "name": "House", "area": null, "state": "4", "x": true, "attrs": {}, "seg": false, "items": [["Call the plumber", -1], ["Water the plants", 0], ["Take the bins out", 1], ["Order air filters"]]},
+{"id": "todo.bills", "domain": "todo", "name": "Bills", "area": null, "state": "2", "x": true, "attrs": {}, "seg": false, "items": [["Pay the gas bill", 0, 15.5], ["Renew the insurance", 40]]},
+{"id": "todo.family", "domain": "todo", "name": "Family", "area": null, "state": "2", "x": true, "attrs": {}, "seg": false, "items": [["Return the library books", 4], ["Book the dentist", 6]]}
 ]
