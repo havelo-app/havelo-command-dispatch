@@ -133,6 +133,8 @@ def say_times(
     began = [time for time in times if not time.before]
     subject = _capital(known) if known else name
     said = period.said
+    # "When were the garage door openings" isn't about how many.
+    often = asked.says(HOW_OFTEN) and not asked.says(WHEN)
     whole = len(times) == 1 and times[0].length >= period.end - period.start
     if period.at:
         at = dt_util.as_utc(period.at)
@@ -141,20 +143,20 @@ def say_times(
             return f"No, it {_was(other)} at {say_clock(at)}."
         return f"Yes, it {_was(verb)} {_from_to(then, period, now)}."
     if not times:
-        if asked.says(HOW_OFTEN):
+        if often:
             return f"Not once {said}."
         stayed = f"{known or name} {_stayed(other)} {said}"
         yes_or_no = not (asked.says(HOW_LONG) or asked.says(WHEN))
         return f"No, {stayed}." if yes_or_no else f"{_capital(stayed)}."
     if whole:
-        if asked.says(HOW_OFTEN) and not began:
+        if often and not began:
             return f"{subject} {_stayed(verb)} {said}."
         return f"{subject} {_was(verb)} the whole time."
     if one := _the_one(asked, times):
         only = _say_one(asked, period, verb, on, one, "" if known else name)
         return f"{_capital(only)}."
     total = sum((time.length for time in times), timedelta())
-    if asked.says(HOW_OFTEN):
+    if often:
         if not began:
             return f"Not once {said}. {subject} {_was(verb)} already."
         count = say_count(began, period, now, "" if asked.period else f" {said}")

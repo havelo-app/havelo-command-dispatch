@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from .forms import JOINED, STARTS_ASKING, is_question
+from .forms import COUNTED, JOINED, STARTS_ASKING, is_question
 from .home import COMMON, Home, words
 from .past import (
     NOT_KEPT,
@@ -27,7 +27,8 @@ _LOGGER = logging.getLogger(__name__)
 
 HOW_LONG = re.compile(r"\bhow (long|much time|many (hours|minutes))\b", re.IGNORECASE)
 HOW_OFTEN = re.compile(
-    r"\bhow (often|many times|frequently)\b|\bnumber of times\b", re.IGNORECASE
+    rf"\bhow (often|many times|frequently)\b|\bnumber of times\b|{COUNTED.pattern}",
+    re.IGNORECASE,
 )
 WHEN = re.compile(
     r"\b(when|what times?|what (was|is) the (last|first) time)\b", re.IGNORECASE

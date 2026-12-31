@@ -41,7 +41,7 @@ COUNTS = re.compile(
 HOW_LONG = re.compile(r"\bhow long (has|have)\b|\bsince when\b", re.IGNORECASE)
 # Anything else, like "last tested", isn't something that a state can tell.
 ENDS = re.compile(
-    r"\b(clos(e|es|ed|ing)|shut|lock(s|ed)?|unplug\w*|disconnect\w*|stop\w*|finish\w*|end(s|ed)?|done"
+    r"\b(clos(e|es|ed|ings?)|shut|lock(s|ed)?|unplug\w*|disconnect\w*|stop\w*|finish\w*|end(s|ed)?|done"
     r"|clear\w*)\b",
     re.IGNORECASE,
 )

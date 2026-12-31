@@ -73,6 +73,15 @@ CHECKS = {
     "how long were the closet light and the porch light on yesterday": says(
         "Porch Light was on for 5 hours", "Closet Light was on for 1 hour 30 minutes"
     ),
+    "garage door openings yesterday": is_said("3 times."),
+    "how many garage door openings yesterday": is_said("3 times."),
+    "how many garage door openings were there yesterday": is_said("3 times."),
+    "number of front door openings this past week": says("^27 times, 9 of them on"),
+    "when were the garage door openings yesterday": says("^At 7:42 AM, 12:15 PM and"),
+    "how many times was the garage door opened yesterday": is_said("3 times."),
+    "front door and garage door openings yesterday": is_said(
+        "Front Door opened 4 times. Garage Door opened 3 times."
+    ),
     # Each one that they name, also those that didn't.
     "when were the front door and the garage door last opened yesterday": is_said(
         "Front Door last opened at 6:22 PM, for 2 minutes."

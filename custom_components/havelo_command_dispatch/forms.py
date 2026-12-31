@@ -622,8 +622,14 @@ LATER_QUESTION = re.compile(
 )
 
 
+# "Garage door openings yesterday" asks how many there were.
+COUNTED = re.compile(r"\b(opening|closing)s\b", re.IGNORECASE)
+
+
 def is_question(text: str) -> bool:
     """Whether this only asks something."""
+    if COUNTED.search(text) and not COMMANDS.search(text):
+        return True
     if any(p.search(text) for p in (QUESTION, LATER_QUESTION, WHEN_IT_WAS)):
         return True
     # "The washer still running?", but not "could you open the shades?"
