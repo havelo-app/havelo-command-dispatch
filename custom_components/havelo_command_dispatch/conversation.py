@@ -727,7 +727,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             home.show(s.state for s in sources if s.state.domain != "weather")
             said = [
                 await async_answer_number(
-                    self.hass, home, asked, source, len(sources) == 1
+                    self.hass, home, asked, source, len(sources) == 1 and not missing
                 )
                 for source in sources[:MOST_AT_ONCE]
             ]
