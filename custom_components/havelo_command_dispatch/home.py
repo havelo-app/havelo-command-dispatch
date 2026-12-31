@@ -435,6 +435,19 @@ class Home:
                         break
         return {end: list(dict.fromkeys(rooms)) for end, rooms in found.items()}
 
+    def rooms_ending(self, room: str) -> list[str]:
+        """Find the "Main Bedroom" for a "Bedroom" without what they ask about."""
+        end = words(room)
+        return [
+            other
+            for other in self.rooms
+            if other != room
+            and any(
+                len(name) > len(end) and name[-len(end) :] == end
+                for name in map(words, (other, *self._aliases[other]))
+            )
+        ]
+
     def rooms_in(self, text: str) -> list[str]:
         """Find rooms the person named."""
         said = words(text)

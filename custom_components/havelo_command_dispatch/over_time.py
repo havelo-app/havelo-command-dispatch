@@ -154,6 +154,8 @@ class Source:
     place: str = ""
     # The room it was found for, such as "the nursery".
     room: str = ""
+    # They named another room, so the answer has to say which one this is.
+    elsewhere: bool = False
 
     def read(self, state: State) -> float | None:
         """Return the number in one stored state."""

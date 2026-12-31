@@ -550,7 +550,7 @@ async def async_answer_number(
     now, state = dt_util.now(), source.state
     period = asked.period or past_period("past 24 hours", now)[0]
     name = source.place or called(home, state, asked.text) or home.rooms_in(asked.text)
-    name = "" if name and alone else source.room or state.name
+    name = "" if name and alone and not source.elsewhere else source.room or state.name
     adds_up = state.attributes.get("device_class") in ADDS_UP
     if adds_up and not (asked.says(HIGH) or asked.says(LOW) or asked.says(AVERAGE)):
         read = await async_read(hass, look_up_totals, state.entity_id, source, period)

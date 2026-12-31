@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from statistics import median
@@ -711,6 +712,16 @@ class Others:
         nearest = min(readings, key=lambda reading: abs(reading[0] - middle))
         return str(round(middle)), [nearest[1]]
 
+    def _rooms_having(self, rooms: list[str], measure: str) -> list[str]:
+        """Look in the "Main Bedroom" when the "Bedroom" has no such sensor."""
+        found = []
+        for room in rooms:
+            if not self.room_reading(room, measure):
+                near = self.home.rooms_ending(room)
+                found += [r for r in near if self.room_reading(r, measure)]
+            found.append(room)
+        return list(dict.fromkeys(found))
+
     async def _weather(self) -> Reply:
         """Ask the home's weather services until one knows."""
         everything, _, _ = self._find("weather")
@@ -872,7 +883,7 @@ class Others:
         ):
             unit = "°" if measure == "temperature" else "% humidity"
             readings = []
-            for room in rooms_asked:
+            for room in self._rooms_having(rooms_asked, measure):
                 if reading := self.room_reading(room, measure):
                     readings.append(f"{reading[0]}{unit} in {the([room])}")
                     self.home.show(reading[1])
@@ -887,19 +898,34 @@ class Others:
         classes = MEASURES[measure]
         _, meant, named = self._find("sensor", "binary_sensor", "cover")
         everything = [
-            state
+            (state, device.area)
             for device in self.home.others
             if device.domain in ("sensor", "binary_sensor", "cover")
             and (state := self.hass.states.get(device.entity_id))
         ]
-        found = [
-            state
-            for state in (meant if named or self.where else everything)
-            if state.attributes.get("device_class") in classes
-            and state.state not in DEAD
-        ]
-        if measure == "doors and windows":
-            found = of_that_kind(found, door_or_window(self.text))
+
+        def measuring(states: Iterable[State]) -> list[State]:
+            found = [
+                state
+                for state in states
+                if state.attributes.get("device_class") in classes
+                and state.state not in DEAD
+            ]
+            if measure == "doors and windows":
+                return of_that_kind(found, door_or_window(self.text))
+            return found
+
+        found = measuring(
+            meant if named or self.where else (state for state, _ in everything)
+        )
+        if not found and not named:
+            near = [r for room in self.where for r in self.home.rooms_ending(room)]
+            if found := measuring(state for state, area in everything if area in near):
+                self.where = [
+                    room
+                    for room in dict.fromkeys(near)
+                    if any(area == room and s in found for s, area in everything)
+                ]
         if measure == "temperature" and not named:
             rooms = [
                 state

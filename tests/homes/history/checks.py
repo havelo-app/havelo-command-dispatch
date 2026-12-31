@@ -111,6 +111,18 @@ CHECKS = {
     "was the nursery warmer than outside last night": says(
         "The Nursery was between 66.4", "It was between 24 and .* °F outside"
     ),
+    # The Office has no such sensors, but there is also a Home Office.
+    "how was the temperature of the nursery compared to the office last night": says(
+        "The Nursery was between 66.4", "The Home Office was between 63.4 and 66 °F"
+    ),
+    "how cold did the office get last night": is_said(
+        "The Home Office got down to 63.4 °F at 11:00 PM."
+    ),
+    "what's the temperature in the office": says("65° in the Home Office"),
+    "is anything open in the office": is_said("Home Office Door is closed."),
+    "at what time was the office door closed for the last time yesterday": says(
+        "[Aa]t 5:20 PM"
+    ),
     "how was the nursery temperature compared to the kitchen last night": says(
         "^The Nursery was between 66.4",
         r"I can't find a temperature sensor in the Kitchen\.$",

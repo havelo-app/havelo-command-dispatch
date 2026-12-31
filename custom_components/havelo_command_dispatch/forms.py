@@ -697,6 +697,8 @@ def asks_opening(home: Home, text: str) -> bool:
     # Without a sensor on it, "is the window open" can only be about the shades.
     called = home.rooms_called(text).values()
     rooms = {*home.rooms_in(text), *(room for some in called for room in some)}
+    if not any(d.domain == "cover" and d.area in rooms for d in home.devices):
+        rooms |= {near for room in rooms for near in home.rooms_ending(room)}
     return bool(SAYS_WINDOW.search(text)) and any(
         reading.kind == "window" and (not rooms or reading.area in rooms)
         for reading in home.readings

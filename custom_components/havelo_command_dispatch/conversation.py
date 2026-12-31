@@ -758,6 +758,16 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         others = Others(
             self.hass, home, {"do": "check"}, text, user_input.context, here
         )
+        named = home.rooms_in(text)
+        for room in named:
+            having = [
+                other
+                for other in home.rooms_ending(room)
+                if other not in named and others.room_reading(other, measure)
+            ]
+            if having and not others.room_reading(room, measure):
+                rooms.remove(room)
+                called[" ".join(words(room))] = having
         for end, some in called.items():
             some = [room for room in some if others.room_reading(room, measure)] or some
             # "Which bedroom was warmer" is about them all, "the bedroom" isn't.
@@ -780,7 +790,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 source_of(state) or from_device(self.hass, state, measure)
             )
             if source:
-                found.append(replace(source, room=the([room])))
+                elsewhere = bool(named) and room not in named
+                found.append(replace(source, room=the([room]), elsewhere=elsewhere))
             else:
                 without.append(room)
         if OUTSIDE_AIR.search(text):
