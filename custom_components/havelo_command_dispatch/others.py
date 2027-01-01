@@ -265,6 +265,9 @@ class Others:
         if not everything:
             return Reply("I didn't find a thermostat.")
         if not meant:
+            if self.do == "check" and "thermostat" not in kinds_in(self.text):
+                if found := self._say_rooms(self.where, "temperature"):
+                    return found
             if len(everything) > 1 and self.do != "check":
                 self.home.choices = [state.name for state in everything]
                 names = join([state.name for state in everything], "or")
@@ -808,6 +811,16 @@ class Others:
         nearest = min(readings, key=lambda reading: abs(reading[0] - middle))
         return str(round(middle)), [nearest[1]]
 
+    def _say_rooms(self, rooms: list[str], measure: str) -> Reply | None:
+        """Say how warm or humid it is in each of these rooms, if that is known."""
+        unit = "°" if measure == "temperature" else "% humidity"
+        readings = []
+        for room in self._rooms_having(rooms, measure):
+            if reading := self.room_reading(room, measure):
+                readings.append(f"{reading[0]}{unit} in {the([room])}")
+                self.home.show(reading[1])
+        return Reply(f"It's {join(readings)}.") if readings else None
+
     def _rooms_having(self, rooms: list[str], measure: str) -> list[str]:
         """Look in the "Main Bedroom" when the "Bedroom" has no such sensor."""
         found = []
@@ -977,14 +990,8 @@ class Others:
             and rooms_asked
             and not about_thermostat
         ):
-            unit = "°" if measure == "temperature" else "% humidity"
-            readings = []
-            for room in self._rooms_having(rooms_asked, measure):
-                if reading := self.room_reading(room, measure):
-                    readings.append(f"{reading[0]}{unit} in {the([room])}")
-                    self.home.show(reading[1])
-            if readings:
-                return Reply(f"It's {join(readings)}.")
+            if found := self._say_rooms(rooms_asked, measure):
+                return found
         # "The battery of my bike" is not the humidity, however much the AI wants it.
         if not (rooms_asked or set(words(measure)) & set(words(self.text))):
             if asked := find(self.home, self.text):
