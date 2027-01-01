@@ -298,8 +298,8 @@ class Reasoner:
         if not why.sure and any(on for _, on in moved):
             # "Why is it so bright in here" is about the lights that are on.
             moved = [one for one in moved if one[1]]
-        speech = speech or self._say_now([state for state, _ in moved])
         now_so = [one for one in moved if is_on(one[0]) == one[1]]
+        speech = speech or self._say_now([state for state, _ in now_so or moved])
         found = await self._async_look_up(now_so or moved)
         if isinstance(found, str):
             return f"{found} {speech}", False
@@ -549,7 +549,8 @@ class Reasoner:
     def _say_now(self, states: list[State]) -> str:
         first = states[0]
         way = verbs_of(first)[0 if is_on(first) else 1].way
-        if len(states) > 1:
+        # One TV is often listed more than once under the same name.
+        if len({state.name for state in states}) > 1:
             return f"They're all {way}."
         return f"{self._subject(states)} is {way}."
 
