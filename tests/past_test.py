@@ -308,6 +308,14 @@ DATES = {
     "nursery temperature vs last night": ("28 20:00", "29 08:00"),
     "is it warmer than last night": ("28 20:00", "29 08:00"),
     "compare the den temperature to yesterday": ("28 00:00", "29 00:00"),
+    "how does the temperature of the nursery compare to the den today": (
+        "29 00:00",
+        "29 14:30",
+    ),
+    "what's the temperature difference between the den and the nursery today": (
+        "29 00:00",
+        "29 14:30",
+    ),
     # These want something done, or are about now or later.
     "make it as warm as last night": None,
     "keep it cool like last night": None,
@@ -315,6 +323,7 @@ DATES = {
     "it's colder than last night": None,
     "how warm is the den": None,
     "how warm is the den today": None,
+    "how do the nursery and den temperatures compare": None,
     "what's the temperature on friday": None,
     "is tomorrow warmer than yesterday": None,
     # Not about the past, or not something that a history can tell.

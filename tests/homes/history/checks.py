@@ -132,6 +132,16 @@ CHECKS = {
         "The Den was between 66 and 69 °F", "The Nursery was between 66.4 and 70.8 °F"
     ),
     "nursery vs den temperature last night": says("The Den was", "The Nursery was"),
+    # Two sentences, without "I don't know what to compare it with".
+    "how does the temperature of the nursery compare to the bedroom today": says(
+        r"^The Nursery was [^.]+(\.\d[^.]+)*\. The Main Bedroom was [^.]+(\.\d[^.]+)*\.$"
+    ),
+    "what was the humidity in the basement versus the nursery yesterday": says(
+        "^The Basement was between 57%", r"The Nursery was between .* on average\.$"
+    ),
+    "how does the nursery temperature compare to the loft last night": says(
+        r"I don't know what to compare it with\.$"
+    ),
     "is the nursery warmer than last night": says(
         r"^Yes, [\d.]+ °F warmer than the average\. It's 70\.6 °F now\. It was between 66\.4 and 70\.8 °F, .* last night\.$"
     ),

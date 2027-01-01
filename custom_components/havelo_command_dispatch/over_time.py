@@ -95,11 +95,14 @@ SPEAKS_OF = re.compile(
     r"\b(temperatures?|temps?|degrees|humidity|how|difference|compar\w+|versus|vs)\b",
     re.IGNORECASE,
 )
-COMPARES = re.compile(r"\b(compar\w+|versus|vs)\b", re.IGNORECASE)
+COMPARES = re.compile(r"\b(compar\w+|versus|vs|differences?)\b", re.IGNORECASE)
 # What is left when two things are compared, and says nothing about which.
 _OF_COMPARING = set(
-    "than compare compared comparison comparing versus vs difference different between"
-    " average outside outdoors inside more less much higher lower tell know whether".split()
+    words(
+        "than compare compared comparison comparing versus vs difference different between"
+        " average outside outdoors inside more less much higher lower tell know whether"
+        " do does did"
+    )
 )
 OUTSIDE_AIR = re.compile(r"\b(outside|outdoors)\b", re.IGNORECASE)
 IT_WAS = re.compile(r"\b(did|was|has) it\b", re.IGNORECASE)
@@ -197,7 +200,13 @@ def ask(
     period, about = past_period(text, now)
     often = HOW_OFTEN.search(about)
     sums_up = AVERAGE.search(about) or HIGH.search(about) or LOW.search(about)
-    is_over = period and (away or IS_OVER.search(text) or (inside and period.end < now))
+    # "How do they compare today" is about all of it, "how warm is it today" is not.
+    is_over = period and (
+        away
+        or IS_OVER.search(text)
+        or COMPARES.search(text)
+        or (inside and period.end < now)
+    )
     over = period and sums_up and (inside or is_over)
     # "How is the nursery compared to the den last night" says "is", but it's over.
     reads = is_over and _asks_reading(text, period, named)
