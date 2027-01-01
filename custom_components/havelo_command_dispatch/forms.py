@@ -79,6 +79,10 @@ READING = re.compile(
     r"|doors?|windows?|open|closed|shut)\b",
     re.IGNORECASE,
 )
+AIR = re.compile(
+    r"\b(temperature|temps?|warm|hot|cold|cool|humid|humidity|damp|dry)\b",
+    re.IGNORECASE,
+)
 # Only a shortcut past the first step: without these words, the AI still gets there.
 WIDE_HINTS = re.compile(
     r"\b(freezing|cold|colder|chilly|temperature|temp|warmer|loud|louder|quiet|quieter|noisy"
@@ -912,7 +916,23 @@ def questions_and_commands(home: Home, text: str) -> list[str]:
     first, second = told[0], told[1]
     if first[0] == "ask" and home.rooms_in(first[1]) and not home.rooms_in(second[1]):
         return [text]
-    return [part for _, part in told]
+    return _with_rooms(home, told)
+
+
+def _with_rooms(home: Home, told: list[tuple[str, str]]) -> list[str]:
+    """Return each part, with the room that a question about its air leaves out.
+
+    "Close the kitchen shades and tell me the temperature" asks about the kitchen.
+    """
+    parts: list[str] = []
+    for kind, part in told:
+        rooms = home.rooms_in(parts[-1]) if parts else []
+        elsewhere = home.rooms_in(part) or home.rooms_called(part)
+        if kind == "ask" and AIR.search(part) and len(rooms) == 1 and not elsewhere:
+            if not any(p.search(part) for p in (OUTSIDE, AHEAD, ALL_OF_IT)):
+                part = f"{part.rstrip(' ?.!')} in the {rooms[0]}"
+        parts.append(part)
+    return parts
 
 
 def names_unknown(home: Home, text: str) -> bool:
