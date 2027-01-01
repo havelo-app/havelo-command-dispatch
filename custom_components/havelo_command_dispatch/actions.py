@@ -730,8 +730,14 @@ def settle_rooms(
     # Those rooms may be about another part: "the heating to 18 and the kitchen
     # music off", or "porch lights on and the chandelier in the dining room".
     apart = bool(taken) and set(said) <= taken
-    if where:
-        apart = apart and all(home.points_to(kept.rest, room) for room in where)
+    if apart and where:
+        # "Back" in "the study, back blinds closed" is about those, not the back porch.
+        pool = [*home.devices, *home.others]
+        inside = [d for d in pool if d.area in said and d.area not in where]
+        named = home.named(kept.rest, said, inside)
+        used = {word for device in named for word in words(device.name)}
+        left = " ".join(word for word in words(kept.rest) if word not in used)
+        apart = all(home.points_to(left, room) for room in where)
     else:
         apart = apart and action["what"] in MORE.values()
     if said and not (skip or fits or apart):
