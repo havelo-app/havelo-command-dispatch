@@ -806,6 +806,9 @@ def _plan(
     # "Down to a quarter open" says where to stop, not how much to close.
     if kind == "shades" and do == "close" and percent and STOPS_AT.search(text):
         do = "set"
+    # The AI may write closed as 0 or as 100 percent.
+    if kind == "shades" and do in ("off", "close") and percent in (0, 100):
+        percent = None
     if do == "brighten" and percent is None and FULLY.search(text):
         percent = 100
     if kind == "lights" and do in ("set", "dim", "brighten") and HALVE.search(text):
