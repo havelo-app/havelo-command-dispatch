@@ -226,7 +226,9 @@ NOT_HEARD = "I didn't catch that. Ask me again."
 NOT_FOUND = "I can't find that. It may not be exposed to Assist in Home Assistant."
 MINE = re.compile(r"\b(my|our|his|her|their)\b", re.IGNORECASE)
 NO_VERB = re.compile(
-    r"^\W*(the|my|our|his|her|their)\b(?!.*\b(on|off|up|down)\W*$)", re.I
+    r"^\W*(the|my|our|his|her|their)\b(?!.*\b(on|off|up|down)\W*$)"
+    r"(?!.*\b(is|are|was|were|gets?|needs?|feels?|seems?|looks?)\b)",
+    re.IGNORECASE,
 )
 IS_IT = re.compile(r"^\W*(is|are|did|has|have)\b", re.IGNORECASE)
 TELL_ME = re.compile(r"\b(tell me|let me know)\b", re.IGNORECASE)
