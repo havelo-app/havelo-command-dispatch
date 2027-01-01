@@ -163,7 +163,7 @@ from .readings import (
 )
 from .watching import CAMERA as SAYS_CAMERA
 from .watching import Watcher, chosen, kind_in, look_for, read_look
-from .whereabouts import say_where
+from .whereabouts import find_car_locks, say_where
 from .why import Reasoner, Why, read_why
 
 _LOGGER = logging.getLogger(__name__)
@@ -703,7 +703,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 home.shown = {}
             # "Is it locked" isn't about whether the door is closed.
             of_lock = past or (IS_IT.search(text) and not has_more_parts(text))
-            speech, asks = of_lock and show_locks(self.hass, home, text), False
+            speech, asks = of_lock and self._show_locks(home, text), False
             if not speech:
                 speech, asks = await self._async_act(home, text, user_input)
             shows = home.shown or home.among
@@ -722,6 +722,13 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             home.shown = before | home.shown
         return speech, asks
 
+    def _show_locks(self, home: Home, text: str) -> str:
+        """Say whether what they ask about is locked, if that is a door or a car."""
+        locks = find_car_locks(self.hass, home, text)
+        if locks is None:
+            return show_locks(self.hass, home, text)
+        return show_locks(self.hass, home, text, locks) if locks else NOT_FOUND
+
     async def _async_reason(
         self, home: Home, why: Why, user_input: conversation.ConversationInput
     ) -> tuple[str, bool] | None:
@@ -735,7 +742,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             return "Which device?", True
         if not why.sure:
             return None
-        speech, asks = show_locks(self.hass, home, why.about), False
+        speech, asks = self._show_locks(home, why.about), False
         if not speech and not reasoner.find():
             speech, asks = await self._async_act(home, why.about, user_input)
         if asks:
@@ -790,7 +797,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 )
                 if said:
                     return said, False
-            speech = show_locks(self.hass, home, text)
+            speech = self._show_locks(home, text)
             if not speech:
                 speech, asks = await self._async_act(home, text, user_input)
                 if asks or home.changed:

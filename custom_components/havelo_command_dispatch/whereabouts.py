@@ -8,9 +8,9 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .cameras import VEHICLE
-from .home import Home, words
+from .home import COMMON, Device, Home, words
 from .others import join
-from .past import is_on
+from .past import LOCK, is_on
 from .readings import VEHICLES, say
 
 # With a car's name, these are all the words that such a question has. Anything else
@@ -78,6 +78,26 @@ def say_where(hass: HomeAssistant, home: Home, text: str) -> str:
     if said := _say_hint(hass, home, set() if any_car else about):
         return f"I can't tell for sure, but {said}"
     return UNKNOWN
+
+
+def find_car_locks(hass: HomeAssistant, home: Home, text: str) -> list[Device] | None:
+    """Find the locks of the car that a question is about, if it is about one."""
+    said = set(words(text))
+    if not LOCK.search(text):
+        return None
+    cars = [name for name, _ in _trackers(hass) if _is_vehicle(home, name)]
+    named = [name for name in cars if set(words(name)) - COMMON <= said]
+    if not (said & VEHICLES or named):
+        return None
+    entities, devices = er.async_get(hass), dr.async_get(hass)
+    found = []
+    for lock in home.locks:
+        entry = entities.async_get(lock.entity_id)
+        owner = devices.async_get(entry.device_id or "") if entry else None
+        name = (owner and (owner.name_by_user or owner.name)) or lock.name
+        if _is_vehicle(home, name) and (not named or name in named):
+            found.append(lock)
+    return found
 
 
 def _trackers(hass: HomeAssistant) -> list[tuple[str, State]]:

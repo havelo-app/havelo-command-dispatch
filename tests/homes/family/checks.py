@@ -86,7 +86,7 @@ CHECKS = {
     "where is my car": is_said("Volvo is home."),
     "where did I park the car": is_said("Volvo is home."),
     "is alex's phone here": is_said("No, Alex's Phone isn't home."),
-    "is the car locked": lambda c, s: not c and "is home" not in s,
+    "is the car locked": says("^I can't find that"),
     "what happened while we were out": LAST_OUT,
     "did anything happen while we were gone": LAST_OUT,
     "what did we miss while everyone was away": LAST_OUT,

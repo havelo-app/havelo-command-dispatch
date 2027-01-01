@@ -400,10 +400,16 @@ def _say(
     return f"{name} {verb.never} in the last {span}."
 
 
-def show_locks(hass: HomeAssistant, home: Home, text: str) -> str:
+def show_locks(
+    hass: HomeAssistant, home: Home, text: str, among: list[Device] | None = None
+) -> str:
     """Show the locks that a question is about, and say how they are now."""
     if not LOCK.search(text):
         return ""
+    if among:
+        states = [s for lock in among if (s := hass.states.get(lock.entity_id))]
+        home.show(states)
+        return " ".join(f"{state.name} is {state.state}." for state in states)
     said, shared = set(words(text)) - {"door", "lock"}, {}
     for lock in home.locks:
         own = set(words(" ".join((lock.name, *lock.aliases, lock.area or ""))))
