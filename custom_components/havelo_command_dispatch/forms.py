@@ -727,6 +727,21 @@ def asks_opening(home: Home, text: str) -> bool:
     )
 
 
+# "Everything that's still playing" is only what plays.
+ALL_THAT = re.compile(
+    r"\b(?:everything|anything|whatever|all)"
+    r"(?: (?:that|which|what|is|are|still|currently|right|now|makes|making)"
+    r"|(?:['’]s| that['’]s| it['’]s))* (?!that\b|is\b)(\w+)",
+    re.IGNORECASE,
+)
+
+
+def all_that(text: str) -> set[str]:
+    """Return the kind of device that "everything that's playing" is about."""
+    said = {word for match in ALL_THAT.finditer(text) for word in words(match[1])}
+    return {kind for kind, means in MEANS.items() if means & said}
+
+
 def settle_kinds(
     home: Home, text: str, actions: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -740,13 +755,20 @@ def settle_kinds(
     if not said and STOPS.search(text) and {"noise", "sound"} & set(words(text)):
         said = {MORE["media_player"]} & owned
         actions = [{**a, "do": "pause"} if a["do"] == "off" else a for a in actions]
+    # "Stop everything that's playing" isn't about the lights.
+    if only := not said and all_that(text) & owned:
+        said = only
+        if MORE["media_player"] in only and not ON_OFF.search(text):
+            actions = [{**a, "do": "pause"} if a["do"] == "off" else a for a in actions]
     settled = []
     of_opening = asks_opening(home, text)
     for action in actions:
         if of_opening and (action["what"], action["do"]) == ("shades", "check"):
             # "When did the bedroom door close" isn't about the shades in there.
             settled.append({**action, "what": "sensor", "measure": "doors and windows"})
-        elif action["what"] == "everything" and said and not ALL_OF_IT.search(text):
+        elif action["what"] == "everything" and (
+            only or (said and not ALL_OF_IT.search(text))
+        ):
             settled += [{**action, "what": kind} for kind in sorted(said)]
         else:
             settled.append(action)

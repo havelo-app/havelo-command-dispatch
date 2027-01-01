@@ -17,6 +17,7 @@ from .forms import (
     LEFT_ALONE,
     LIGHT_HINTS,
     MORE,
+    ON_OFF,
     SIMPLE,
     STOPS,
     UP,
@@ -555,6 +556,15 @@ def drop_left_alone(
     # "Leave the telly on" is about the lounge, where that is.
     pool = [*home.devices, *home.others] if alone else []
     areas = {device.area for device in home.named(alone, among=pool)}
+    ways = {way.lower() for way in ON_OFF.findall(alone)}
+    ways -= {way.lower() for way in ON_OFF.findall(rest)}
+    kinds = kinds_in(alone)
+    # Leaving the TV on is nothing to do, next to stopping the music in that room.
+    actions = [
+        action
+        for action in actions
+        if is_one(action) or action["what"] not in kinds or action["do"] not in ways
+    ] or actions
     kept = [
         action
         for action in actions
