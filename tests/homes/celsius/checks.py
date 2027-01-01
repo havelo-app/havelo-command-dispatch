@@ -1,14 +1,16 @@
 """Doors, small moves, dimming, exceptions, °C, a car and calendars in this home."""
 
 import re
-from datetime import date, timedelta
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from expect import keeps, moved, no_door, only, only_off, refused
 
 NOT_FOUND = "I can't find that. It may not be exposed to Assist in Home Assistant."
 DENTIST = "Dentist at 9 AM"
 # The calendars have nothing on the days before and after bin day.
-BINS, DAY_BEFORE = (f"{date.today() + timedelta(days=days):%A}" for days in (3, 2))
+TODAY = datetime.now(ZoneInfo("Europe/London"))
+BINS, DAY_BEFORE = (f"{TODAY + timedelta(days=days):%A}" for days in (3, 2))
 
 
 def missing(changes, speech):
