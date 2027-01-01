@@ -155,6 +155,8 @@ class Home:
         self.missed: Missed | None = None
         # The user who asks, if Home Assistant knows.
         self.asker: str | None = None
+        # What they want in plain words, for when the answer to a question comes.
+        self.restated = ""
         # What an app needs to draw what the answer says about the past.
         self.history: list[dict[str, Any]] = []
         # The same for what happened in the whole home.

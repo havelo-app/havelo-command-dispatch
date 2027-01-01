@@ -376,6 +376,7 @@ NO_ROOM = "no such room"
 FITS = "can do it"
 BUY, DO = "need to buy", "need to do"
 DONE, ELSE = "already got or did", "not for a list"
+FROM_YOU = "want you to do now"
 EVERY_CAMERA, NO_CAMERA, LIVE = "every camera", "no such camera", "live view"
 # When something happened, for the AI to choose from.
 WHILE_AWAY, OVERNIGHT = "while away", "overnight"
@@ -1234,6 +1235,12 @@ def room_schema(home: Home) -> dict[str, Any]:
 def needs_schema() -> dict[str, Any]:
     """Describe the answer to whether something still belongs on a list."""
     return _answer(answer=_choice(BUY, DO, DONE, ELSE))
+
+
+def note_schema() -> dict[str, Any]:
+    """Describe the answer to what someone told about, and whether it's done."""
+    choices = _choice(BUY, DO, DONE, FROM_YOU, ELSE)
+    return _answer(answer=choices, item={"type": "string"})
 
 
 def fits_schema() -> dict[str, Any]:

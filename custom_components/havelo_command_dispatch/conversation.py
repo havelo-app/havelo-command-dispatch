@@ -56,6 +56,7 @@ from .forms import (
     ELSE,
     FITS,
     FITTING,
+    FROM_YOU,
     HAPPENED,
     MEANS,
     NO_ROOM,
@@ -93,6 +94,7 @@ from .forms import (
     names_unknown,
     needs_schema,
     needs_wide,
+    note_schema,
     opening,
     pick_schema,
     plans_ahead,
@@ -225,6 +227,9 @@ SOUNDS = re.compile(
 NOT_HEARD = "I didn't catch that. Ask me again."
 NOT_FOUND = "I can't find that. It may not be exposed to Assist in Home Assistant."
 MINE = re.compile(r"\b(my|our|his|her|their)\b", re.IGNORECASE)
+# "I fed the dog, turn off the light" has more to do than what was done.
+THEN_DO = re.compile(rf"(,|;|\.|\b(and|so|then))\s.*{COMMANDS.pattern}", re.IGNORECASE)
+SAYS_SELF = re.compile(r"\b(i|we|me|us)\b|\b(i|we)['’]", re.IGNORECASE)
 NO_VERB = re.compile(
     r"^\W*(the|my|our|his|her|their)\b(?!.*\b(on|off|up|down)\W*$)"
     r"(?!.*\b(is|are|was|were|gets?|needs?|feels?|seems?|looks?)\b)",
@@ -246,6 +251,7 @@ NONSENSE = (
 NO_CALENDAR = "I can't see a calendar. Expose one to Assist in Home Assistant first."
 ONLY_READS = "I can only read the calendar, not change it."
 NO_CAMERAS = "I can't see a camera. Expose one to Assist in Home Assistant first."
+NOT_LISTED = "I didn't find that on your lists."
 NOT_WATCHED = "I can't find a camera for that."
 NO_WEATHER = "I can't see the weather. Expose a weather entity to Assist in Home Assistant first."
 OUTDOORS = re.compile(r"\b(outside|outdoors?|out)\b", re.IGNORECASE)
@@ -619,7 +625,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             speech = "Sorry, I didn't understand that."
         if asks:
             self._waiting[chat_log.conversation_id] = Waiting(
-                text,
+                home.restated or text,
                 question.offer if question else "",
                 question.place if question else "",
             )
@@ -680,6 +686,13 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 return await watcher.async_answer(), False
             if is_question(text) and (found := say_where(self.hass, home, text)):
                 return found, False
+            told = not (is_question(text) or THEN_DO.search(text))
+            if told and to_do.SAYS_DONE.search(text):
+                teller = Others(
+                    self.hass, home, {"do": "check"}, text, user_input.context, None
+                )
+                if found := await teller.async_done():
+                    return found, False
             about, away = without_trip(text, now)
             why = read_why(home, about if away else text, now)
             if why and away:
@@ -1058,6 +1071,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                     continue
                 if nothing:
                     break
+                if noted := await self._async_note(home, text, user_input, here):
+                    return noted
                 # Anything that isn't a question or a greeting is something to do.
                 talks = is_question(text) or SMALL_TALK.search(text)
                 answers = all(action["do"] == "answer" for action in actions)
@@ -1412,6 +1427,48 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 continue
             found.append(action)
         return found
+
+    async def _async_note(
+        self,
+        home: Home,
+        text: str,
+        user_input: conversation.ConversationInput,
+        here: str | None,
+    ) -> tuple[str, bool] | None:
+        """Take "I called the plumber" or "I have to call them" for a to-do list."""
+        lists = [device for device in home.others if device.domain == "todo"]
+        if not lists or is_question(text) or not SAYS_SELF.search(text):
+            return None
+        if SMALL_TALK.search(text) or to_do.NOT_YET.search(text):
+            return None
+        answer = await self._async_ask(
+            home,
+            f'"{text}" is something they: {BUY}, {DO}, {DONE}, {FROM_YOU}, or {ELSE}?',
+            note_schema(),
+        )
+        item = " ".join(answer["item"].split()).strip(" .")
+        done = to_do.was_done(item, text)
+        if answer["answer"] == DONE and to_do.SAYS_DONE.search(text):
+            done = True
+        if answer["answer"] in (FROM_YOU, ELSE) or done is None:
+            return None
+        if done:
+            return NOT_LISTED, False
+        item = to_do.in_their_words(item, text)
+        about = to_do.TO_BUY if answer["answer"] == BUY else to_do.TO_DO
+        if about == to_do.TO_DO and all(map(to_do.is_for_shopping, lists)):
+            return None
+        action = {"what": "list", "do": "add", "items": [item], "about": about}
+        outcome = await async_run(
+            self.hass, home, [action], text, user_input.context, here
+        )
+        speech = " ".join(outcome.said)
+        if outcome.asks:
+            # What they name next is a list, so the rest needs no second look.
+            home.restated = f"add {item} to my to-do list"
+            if to_do.REMINDS.search(text):
+                speech = f"I can't send reminders. {speech}"
+        return speech, outcome.asks
 
     async def _async_fits(
         self, home: Home, text: str, action: dict[str, Any], here: str | None

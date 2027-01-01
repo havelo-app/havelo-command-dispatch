@@ -81,6 +81,28 @@ CHECKS = {
     "I bought coffee and bananas": has_changed(
         "Checked off Coffee beans. 4 left. I didn't find bananas.", 4
     ),
+    "I already watered the plants": has_changed(
+        "Checked off Water the plants. 3 left.", 3
+    ),
+    "I called the plumber": has_changed("Checked off Call the plumber. 3 left.", 3),
+    "I took the bins out": has_changed("Checked off Take the bins out. 3 left.", 3),
+    "I paid the gas bill": has_changed("Checked off Pay the gas bill. 1 left.", 1),
+    "I watered the plants and called the plumber": has_changed(
+        "Checked off Call the plumber and Water the plants. 2 left.", 2
+    ),
+    "I haven't watered the plants": lambda c, s: not c,
+    "fire up the hot tub so it's ready when we get back": is_said(
+        "I can't do that yet."
+    ),
+    "I fed the dog": is_said("I didn't find that on your lists."),
+    "we need to fix the fence": is_said("Which list: Bills, Family or House?"),
+    "remind me to get batteries at the store": has_changed("Added batteries.", 6),
+    "remind me to buy bread at 5 PM": has_changed(
+        "Added bread. I can't send reminders.", 6
+    ),
+    "remind me to call grandma": is_said(
+        "I can't send reminders. Which list: Bills, Family or House?"
+    ),
     "is the car home": is_said("Yes, Volvo is home."),
     "is the volvo gone": is_said("No, Volvo is home."),
     "where is my car": is_said("Volvo is home."),

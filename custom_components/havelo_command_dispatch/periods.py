@@ -145,6 +145,9 @@ AT_TIME = re.compile(
     re.IGNORECASE,
 )
 SINCE_TIME = re.compile(rf"\b(?:ever )?since {CLOCK}(?! ?(?:%|°))", re.IGNORECASE)
+IN_A_WHILE = re.compile(
+    r"\bin (?:\w+ ){0,2}(?:minutes?|hours?)\b|\bhalf an hour\b", re.IGNORECASE
+)
 # People say "at 3" about anything close to it.
 ABOUT_THEN = timedelta(minutes=30)
 
@@ -452,6 +455,11 @@ def _with_clocks(text: str) -> str:
 
     text = PART_OF_HOUR.sub(part, text)
     return SPOKEN_HOUR.sub(lambda found: f"{found['how']} {hour_of(found)}", text)
+
+
+def names_time(text: str) -> bool:
+    """Whether they name a time of day, or one that is a while from now."""
+    return bool(AT_TIME.search(_with_clocks(text)) or IN_A_WHILE.search(text))
 
 
 def past_period(text: str, now: datetime) -> tuple[Period | None, str]:

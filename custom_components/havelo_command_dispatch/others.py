@@ -619,8 +619,8 @@ class Others:
             fits.sort(key=lambda d: d != named[0])
         elif self.do == "add" and self._is_task():
             fits = [d for d in lists if not to_do.is_for_shopping(d)] or lists
-            if len(fits) > 1:
-                self.home.choices = sorted(d.name for d in fits)
+            if len(names := {d.name for d in fits}) > 1:
+                self.home.choices = sorted(names)
                 return Reply(f"Which list: {join(self.home.choices, 'or')}?", asks=True)
         else:
             fits = sorted(lists, key=lambda d: not to_do.is_for_shopping(d))
@@ -712,6 +712,8 @@ class Others:
         speech = to_do.say_added(added, known, state.name)
         if failed:
             speech += f" I couldn't add {join(failed, 'or')}."
+        if to_do.wants_reminder(self.text, to_do.is_for_shopping(state)):
+            speech += " I can't send reminders."
         return Reply(speech, changed=bool(added))
 
     async def _list_with(self, states: list[State], items: list[str]) -> State | None:
@@ -737,6 +739,20 @@ class Others:
         self.home.todo = to_do.Shown([state.entity_id], checked=checked).given()
         speech = to_do.say_checked(done, missing, len(left), state.name)
         return Reply(speech, changed=bool(done))
+
+    async def async_done(self) -> str:
+        """Check off what they say they did, if that is on a list."""
+        states = self._ready([d for d in self.home.others if d.domain == "todo"])
+        read = await asyncio.gather(*map(self._items_or_none, states))
+        said = []
+        for state, items in zip(states, read, strict=True):
+            left = [item for item in items or [] if not item.done]
+            if done := to_do.find_done(left, self.text):
+                self.home.show([state])
+                reply = await self._check_off(state, [item.summary for item in done])
+                self.home.changed = self.home.changed or reply.changed
+                said.append(reply.said)
+        return " ".join(said)
 
     async def _update(self, state: State, item: to_do.Item, status: str) -> bool:
         return await self._call(

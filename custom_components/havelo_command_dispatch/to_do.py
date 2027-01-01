@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 
+from homeassistant.core import State
 from homeassistant.util import dt as dt_util
 
 from .calendars import (
@@ -17,8 +18,9 @@ from .calendars import (
     say_day,
     stretch,
 )
-from .home import Device, words
-from .weather import WEEKDAYS, spans
+from .home import COMMON, Device, words
+from .periods import names_time
+from .weather import DAY, WEEKDAYS, spans
 
 SHOPPING = set(words("shopping grocery groceries"))
 TO_BUY, TO_DO = "things to buy", "things to do"
@@ -28,6 +30,32 @@ TASKS = re.compile(
 )
 # A list called "To-do" isn't named by "what do I need to do".
 ANY_LIST = set(words("to do todo list task thing my our the"))
+ARTICLES = set("a an the my our your his her their some".split())
+# English verbs for chores that don't end in "ed".
+DID = dict(
+    pair.split(":")
+    for pair in "bring:brought build:built buy:bought catch:caught cut:cut do:did"
+    " draw:drew drive:drove eat:ate feed:fed find:found fly:flew get:got give:gave"
+    " go:went grind:ground hang:hung hear:heard hold:held keep:kept lay:laid"
+    " leave:left lend:lent light:lit make:made meet:met pay:paid put:put read:read"
+    " ring:rang run:ran see:saw sell:sold send:sent set:set sew:sewed shut:shut"
+    " speak:spoke spend:spent sweep:swept take:took teach:taught tell:told throw:threw"
+    " wake:woke wash:washed wind:wound write:wrote".split()
+)
+# "I haven't called the plumber" changes nothing on a list.
+NOT_YET = re.compile(r"\b(not|never|\w+n['’]?t)\b", re.IGNORECASE)
+# "I need the car washed" is still to do.
+WANTS = re.compile(
+    r"\b(needs?|wants?|should|must|have to|has to|got to|gotta|gonna|going to|will|would"
+    r"|please)\b|['’](ll|d)\b",
+    re.IGNORECASE,
+)
+SAYS_DONE = re.compile(
+    rf"^(?!.*{NOT_YET.pattern})(?!.*({WANTS.pattern}))(?=.*\b(i|we)\b|.*\b(i|we)['’])"
+    rf".*\b(\w+ed|{'|'.join(DID.values())})\b",
+    re.IGNORECASE,
+)
+REMINDS = re.compile(r"\bremind(er)?\b", re.IGNORECASE)
 LONG = re.compile(r"\b(week|month)\b", re.IGNORECASE)
 WEEK = timedelta(days=7)
 
@@ -49,7 +77,11 @@ class Item:
 
     def is_same(self, said: str) -> bool:
         """Whether this is what they said, in any case or number."""
-        return sorted(words(self.summary)) == sorted(words(said))
+        own, meant = (
+            sorted(word for word in words(text) if word not in ARTICLES)
+            for text in (self.summary, said)
+        )
+        return own == meant
 
 
 @dataclass
@@ -100,7 +132,7 @@ def read(found: Iterable[dict[str, Any]]) -> list[Item]:
     return [item for item in items if item.summary]
 
 
-def is_for_shopping(device: Device) -> bool:
+def is_for_shopping(device: Device | State) -> bool:
     """Whether this is where the groceries go."""
     return bool(SHOPPING & set(words(device.name)))
 
@@ -108,6 +140,14 @@ def is_for_shopping(device: Device) -> bool:
 def is_named(device: Device, text: str) -> bool:
     """Whether they mean this list, and don't just say "to do"."""
     return not set(words(device.name)) <= ANY_LIST or "list" in words(text)
+
+
+def wants_reminder(text: str, for_shopping: bool) -> bool:
+    """Whether they expect more than to find it on a list."""
+    if not REMINDS.search(text):
+        return False
+    # A shopping list is read at the store, so that is reminder enough.
+    return not for_shopping or names_time(text) or bool(DAY.search(text.lower()))
 
 
 def days_asked(text: str, now: datetime) -> Stretch | None:
@@ -217,6 +257,49 @@ def find(items: list[Item], said: str) -> Item | None:
     return next((i for i in items if i.is_same(said)), None) or next(
         (i for i in items if meant and meant <= set(words(i.summary))), None
     )
+
+
+def find_done(items: Iterable[Item], text: str) -> list[Item]:
+    """Find what they say they did: "Call the plumber" in "I called the plumber"."""
+    said = set(words(text)) - ARTICLES
+    found: dict[str, tuple[Item, int]] = {}
+    for item in items:
+        named = [word for word in words(item.summary) if word not in ARTICLES]
+        verb, *rest = named or [""]
+        known = len(said & set(rest) - COMMON) or len(said & set(rest)) // 2
+        if known and _did(verb) & said:
+            best = found.get(verb)
+            if not best or known > best[1]:
+                found[verb] = (item, known)
+    return [item for item, _ in found.values()]
+
+
+def in_their_words(item: str, text: str) -> str:
+    """Return "book the dentist" for the "book dentist" that the AI made of it."""
+    said, own = re.findall(r"[\w'’-]+", text), words(item)
+    at = [i for i, word in enumerate(said) if set(words(word)) & set(own)]
+    if not at or words(said[at[0]]) != own[:1] or at[-1] - at[0] > len(own) + 1:
+        return item
+    return " ".join(said[at[0] : at[-1] + 1])
+
+
+def was_done(item: str, text: str) -> bool | None:
+    """Whether they did this or still have to, or None if they didn't say it."""
+    said = set(words(text)) - ARTICLES
+    verb, *rest = [word for word in words(item) if word not in ARTICLES] or [""]
+    if not rest or len(said & set(rest)) * 2 < len(rest):
+        return None
+    if verb in said or WANTS.search(text):
+        return False
+    return True if _did(verb) & said else None
+
+
+def _did(verb: str) -> set[str]:
+    """Return how a verb looks once it's done."""
+    if verb in DID:
+        return {DID[verb]}
+    short = verb.removesuffix("e")
+    return {f"{short}ed", f"{verb}{verb[-1:]}ed", f"{verb.removesuffix('y')}ied"}
 
 
 def _is_one(names: list[str]) -> bool:

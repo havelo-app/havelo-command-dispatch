@@ -11,12 +11,16 @@ from homeassistant.util import dt as dt_util
 
 sys.path.insert(0, "/config")
 from custom_components.havelo_command_dispatch.to_do import (  # noqa: E402
+    SAYS_DONE,
     Item,
     answer_days,
     days_asked,
+    find_done,
     read,
     say_added,
     say_checked,
+    wants_reminder,
+    was_done,
 )
 
 dt_util.set_default_time_zone(ZoneInfo("America/Chicago"))
@@ -53,6 +57,35 @@ for text, now, wanted in (
 # The clock changes on March 8, so that day has 23 hours.
 found = days_asked("what do I need to do this week", at(6, 20, month=3))
 check("a week with a short day", (found.end.day, found.end.hour), (13, 0))
+
+OPEN = [
+    "Wash the car",
+    "Call the plumber",
+    "Call the dentist",
+    "Water plants",
+    "牛奶",
+    "The",
+]
+open_items = read([{"summary": name, "status": "needs_action"} for name in OPEN])
+for text, wanted in (
+    ("I called the plumber", ["Call the plumber"]),
+    ("I already watered the plants", ["Water plants"]),
+    ("we washed the car", ["Wash the car"]),
+    ("I fed the dog", []),
+):
+    check(text, [item.summary for item in find_done(open_items, text)], wanted)
+
+for text, wanted in (
+    ("I washed the car", True),
+    ("we've washed the car", True),
+    ("I need the car washed", False),
+    ("I'd like the car washed", False),
+    ("we have to get the car washed", False),
+    ("I haven't washed the car", False),
+):
+    check(f"{text} is done", bool(SAYS_DONE.search(text)), wanted)
+check("still to do", was_done("wash the car", "I need the car washed"), False)
+check("done", was_done("wash the car", "I washed the car"), True)
 
 given = read(
     [
@@ -139,6 +172,18 @@ check(
     say_checked([], ["tea"], 3, "Shopping"),
     "I didn't find tea on Shopping.",
 )
+
+for text, for_shopping, wanted in (
+    ("remind me to get batteries at the store", True, False),
+    ("remind me to buy two lemons", True, False),
+    ("remind me to buy milk at 5 PM", True, True),
+    ("remind me to buy milk at eight", True, True),
+    ("remind me to get bread tomorrow", True, True),
+    ("remind me to get bread in an hour", True, True),
+    ("remind me to call grandma", False, True),
+    ("put milk on the list", True, False),
+):
+    check(text, wants_reminder(text, for_shopping), wanted)
 
 print(f"=== {right} of {total} about lists", flush=True)
 sys.exit(right != total)
