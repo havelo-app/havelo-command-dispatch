@@ -666,7 +666,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         if len(parts) > 1:
             return await self._async_each(home, parts, user_input)
         now, before = dt_util.now(), home.shown
-        home.shown, home.among = {}, {}
+        home.shown, home.among, home.changed = {}, {}, False
         try:
             if missed := read_missed(home, text, now):
                 teller = Teller(self.hass, home, missed, text)
@@ -705,6 +705,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if not speech:
                 speech, asks = await self._async_act(home, text, user_input)
             shows = home.shown or home.among
+            if home.changed:
+                return speech, asks
             if why and shows and not asks:
                 # The words didn't say what it is about, but the AI knew.
                 found = await Reasoner(self.hass, home, why).async_answer(speech)
@@ -789,8 +791,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             speech = show_locks(self.hass, home, text)
             if not speech:
                 speech, asks = await self._async_act(home, text, user_input)
-                if asks:
-                    return speech, True
+                if asks or home.changed:
+                    return speech, asks
                 if missed := home.missed:
                     away = missed.away and replace(missed.away, day=asked.period)
                     home.missed = replace(missed, period=asked.period, away=away)

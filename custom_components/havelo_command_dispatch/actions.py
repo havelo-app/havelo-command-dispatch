@@ -534,6 +534,7 @@ async def async_run(
     elif len(outcome.said) > 1 and set(outcome.said) == set(outcome.idle):
         if steps[0].do == "off" and not (kinds_said or hinted):
             outcome.said = [f"Everything{steps[0].place} is off already."]
+    home.changed = home.changed or outcome.changed
     return outcome
 
 

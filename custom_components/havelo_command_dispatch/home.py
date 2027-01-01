@@ -144,6 +144,8 @@ class Home:
         self.among: dict[str, State] = {}
         self.failed: dict[str, State] = {}
         self.unchanged: dict[str, State] = {}
+        # Whether anything was done, and not only looked at.
+        self.changed = False
         self.choices: list[str] = []
         self.events: list[dict[str, Any]] = []
         self.todo: dict[str, Any] | None = None
