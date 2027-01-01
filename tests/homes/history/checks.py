@@ -136,6 +136,12 @@ CHECKS = {
     "how does the temperature of the nursery compare to the bedroom today": says(
         r"^The Nursery was [^.]+(\.\d[^.]+)*\. The Main Bedroom was [^.]+(\.\d[^.]+)*\.$"
     ),
+    "how did the den compare to the nursery last night": says(
+        "^The Den was between 66 and 69 °F", "The Nursery was between 66.4 and 70.8 °F"
+    ),
+    "how does the nursery compare to outside today": says(
+        "^The Nursery was between .* on average", r"It was between .* °F outside"
+    ),
     "what was the humidity in the basement versus the nursery yesterday": says(
         "^The Basement was between 57%", r"The Nursery was between .* on average\.$"
     ),

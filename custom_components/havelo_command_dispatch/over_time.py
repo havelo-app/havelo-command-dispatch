@@ -172,9 +172,11 @@ class Source:
             return None
 
 
-def _asks_reading(text: str, period: Period, named: bool) -> bool:
+def _asks_reading(text: str, period: Period, named: bool, inside: bool) -> bool:
     """Whether they ask for a number, in whatever words."""
     asks = is_question(text)
+    # "How did the den compare to the attic" is about how warm they were.
+    named = named or bool(inside and COMPARES.search(text))
     if not (measure_of(text) or (asks and (named or TOTAL.search(text)))):
         return False
     if period.than and not asks:
@@ -209,7 +211,7 @@ def ask(
     )
     over = period and sums_up and (inside or is_over)
     # "How is the nursery compared to the den last night" says "is", but it's over.
-    reads = is_over and _asks_reading(text, period, named)
+    reads = is_over and _asks_reading(text, period, named, inside)
     if not (WAS.search(about) or often or over or reads):
         return None
     if TOTAL.search(about) and not sums_up:
@@ -560,9 +562,11 @@ def measure_of(text: str) -> str:
 
 
 def measure_of_room(text: str) -> str:
-    """Return the same for a room, where "did it get above 80" is about how warm it was."""
+    """Return the same for a room, which "did it get above 80" and "how does it compare
+    to the den" leave out."""
     measure = measure_of(text)
-    if measure or not (LIMIT.search(text) and IT_WAS.search(text)):
+    compares = COMPARES.search(text) and not TOTAL.search(text)
+    if measure or not (compares or (LIMIT.search(text) and IT_WAS.search(text))):
         return measure
     return "humidity" if PERCENT.search(text) else "temperature"
 
