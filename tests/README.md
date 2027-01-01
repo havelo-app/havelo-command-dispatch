@@ -28,8 +28,8 @@ An AI server usually answers one request at a time, so don't run two of these at
 | `homes/celsius` | Small, in °C, with a gate, a lock, a car, two calendars, a day-and-night forecast and British words |
 | `homes/many-sensors` | A car, phones and a watch with every sensor their integrations report, in °F and miles |
 | `homes/cameras` | Cameras as UniFi Protect, Reolink, Frigate, ONVIF and Scrypted report them, one without a person sensor, in °F |
-| `homes/family` | Two people who come and go, a doorbell, doors, locks and alarms, to ask what happened |
-| `homes/away` | The same questions while everyone is still out |
+| `homes/family` | Two people and a car that come and go, to-do lists, a doorbell, doors, locks and alarms, to ask what happened |
+| `homes/away` | The same questions while everyone is still out, and where they are |
 | `homes/history` | A week of doors, lights, temperatures and energy to ask about, in °F |
 | `homes/reasons` | Automations, a script, a scene, people and a speaker that changed things, to ask why |
 | `homes/big-house` | Two bedrooms, rooms without a thermostat, and a TV that is listed twice, in °F |

@@ -109,6 +109,57 @@ CHECKS = {
     "where did I park the car": is_said("Volvo is home."),
     "is alex's phone here": is_said("No, Alex's Phone isn't home."),
     "is the car locked": says("^I can't find that"),
+    "was the car home yesterday": is_said("Yes, until 8:10 AM and from 5:20 PM."),
+    "where was the car last night": is_said("Volvo was home the whole time."),
+    "when did the car get home yesterday": is_said("Volvo got home at 5:20 PM."),
+    # After midnight, last night isn't over yet.
+    "was Alex home last night": says(r"^Yes, (from|since) 8:30 PM\.$"),
+    "where was Alex yesterday": is_said(
+        "Alex was home until 8:30 AM, from 4:38 to 7:00 PM and from 8:30 PM."
+    ),
+    "when did Sam leave yesterday": is_said("Sam left at 9:12 AM and 1:02 PM."),
+    "how long was Alex out yesterday": is_said(
+        "Alex was away for 9 hours 38 minutes in total."
+    ),
+    "was Alex at work yesterday": is_said("No, Alex wasn't at Work yesterday."),
+    "when did Alex get home": is_said("Alex got home yesterday at 8:30 PM."),
+    "where was I yesterday at noon": is_said("You were away at 12:00 PM."),
+    "were Alex and Sam home last night": says(
+        r"^Yes, Sam the whole time, and Alex (from|since) 8:30 PM\.$"
+    ),
+    "where was everyone yesterday": says("^Alex was home until", "Sam was home until"),
+    "where were alex and sam yesterday": is_said(
+        "Alex was home until 8:30 AM, from 4:38 to 7:00 PM and from 8:30 PM. Sam was"
+        " home until 9:12 AM, from 1:00 to 1:02 PM and from 5:50 PM."
+    ),
+    "did anyone come to the house yesterday": is_said(
+        "Front Doorbell saw someone 4 times."
+    ),
+    "who was home last night": says(
+        r"^Sam the whole time, and Alex (from|since) 8:30 PM\.$"
+    ),
+    "was anyone home yesterday at 3 PM": is_said("No, nobody was home at 3:00 PM."),
+    "was everyone home last night": says(r"^No, Alex only (from|since) 8:30 PM\.$"),
+    "who left first yesterday": is_said("Alex left at 8:30 AM."),
+    "is anyone home": is_said("Yes, Alex and Sam are home."),
+    "who's home right now": is_said("Alex and Sam are home."),
+    "where is everyone": is_said("Alex and Sam are home."),
+    # Nobody knows where Guest is.
+    "is everyone home": is_said("Yes, Alex and Sam are home."),
+    "is everyone out": is_said("No, Alex and Sam are home."),
+    "where is Sam": is_said("Sam is home."),
+    "is Alex home": is_said("Yes, Alex is home."),
+    "is Sam away": is_said("No, Sam is home."),
+    "where am I": is_said("You are home."),
+    "am I home": is_said("Yes, you are home."),
+    "did Sam get home": is_said("Yes, Sam is home."),
+    "are Alex and Sam home": is_said("Yes, Alex and Sam are home."),
+    "is nobody home": is_said("No, Alex and Sam are home."),
+    "is the house empty": is_said("No, Alex and Sam are home."),
+    "who isn't home right now": is_said("Everyone is home."),
+    "is anyone away": is_said("No, nobody is away."),
+    "did everyone leave": is_said("No, Alex and Sam are home."),
+    "is anybody at work": is_said("No, nobody is at Work."),
     "what happened while we were out": LAST_OUT,
     "did anything happen while we were gone": LAST_OUT,
     "what did we miss while everyone was away": LAST_OUT,

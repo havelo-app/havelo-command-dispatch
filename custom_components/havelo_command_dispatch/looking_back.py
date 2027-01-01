@@ -358,7 +358,19 @@ def draw_times(
     state: State, verbs: tuple[Verb, Verb], on: bool, period: Period, times: list[Time]
 ) -> dict[str, Any]:
     """Return the times it was on or open, for an app that draws them."""
-    drawn = [
+    way, states = verbs[0 if on else 1].way, states_of(state, on)
+    return _drawn(state, period, way=way, states=states, times=_given(times))
+
+
+def draw_places(
+    state: State, way: str, place: str, period: Period, times: list[Time]
+) -> dict[str, Any]:
+    """Return the same for when someone was at one place."""
+    return _drawn(state, period, way=way, states=[place], times=_given(times))
+
+
+def _given(times: list[Time]) -> list[dict[str, Any]]:
+    return [
         {
             "start": dt_util.as_local(time.start).isoformat(),
             "end": dt_util.as_local(time.end).isoformat(),
@@ -367,13 +379,6 @@ def draw_times(
         }
         for time in times[-MOST_TIMES:]
     ]
-    return _drawn(
-        state,
-        period,
-        way=verbs[0 if on else 1].way,
-        states=states_of(state, on),
-        times=drawn,
-    )
 
 
 def _thin_out(points: Points, period: Period) -> Points:

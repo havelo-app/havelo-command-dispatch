@@ -11,3 +11,7 @@ websocket_api:
 recorder:
   commit_interval: 1
 mqtt:
+zone:
+  - name: Work
+    latitude: 41.88
+    longitude: -87.63

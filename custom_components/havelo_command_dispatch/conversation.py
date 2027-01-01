@@ -36,6 +36,7 @@ from .actions import (
     settle_rooms,
 )
 from .cameras import PERSON
+from .comings import async_say_comings, say_who_is_home
 from .comparing import compare, compare_with_then, way_of
 from .const import CONF_MODEL, CONF_URL
 from .forms import (
@@ -681,6 +682,10 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 return await teller.async_answer(), False
             if found := await self._async_while_out(home, text, user_input):
                 return found
+            if found := await async_say_comings(self.hass, home, text):
+                return found, False
+            if found := say_who_is_home(self.hass, home, text):
+                return found, False
             if look := read_look(self.hass, home, text, now):
                 watcher = Watcher(self.hass, home, look, text)
                 return await watcher.async_answer(), False
@@ -1579,6 +1584,9 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         """Whether Home Assistant's own matcher can be trusted with this."""
         # It only knows the weather right now, and drops "tomorrow".
         if asks_weather(text) or asks_calendar(text) or changes_calendar(text):
+            return False
+        # It counts people whose place isn't known, and can't say how far they are.
+        if say_who_is_home(self.hass, home, text):
             return False
         if read_why(home, text, dt_util.now()) or _asks_how_it_was(home, text):
             return False

@@ -100,7 +100,7 @@ LIGHT_HINTS = re.compile(
 )
 # A plain question may only look, never change anything.
 QUESTION = re.compile(
-    r"^\W*((the )?(temperature|temp|humidity|status)|is|are|was|were|did|does|has|have (i|you|we|they)|which|who|whose|where|when|why|how(?! about)"
+    r"^\W*((the )?(temperature|temp|humidity|status)|am i|is|are|was|were|did|does|has|have (i|you|we|they)|which|who|whose|where|when|why|how(?! about)"
     r"|(can|could|will|would) you (tell|check|see)|tell me (if|whether|what|which|how|where|who)"
     r"|what(?! about)|what['’]?s|anyone|anybody|anything|any(?! chance))\b",
     re.IGNORECASE,
@@ -600,6 +600,11 @@ SWITCH = re.compile(
 )
 
 
+BEHIND = re.compile(
+    r"\b(yesterday|ago|last (night|week|month|\w+day))\b", re.IGNORECASE
+)
+
+
 def tidy(text: str) -> str:
     """Repair what speech-to-text leaves out, and drop what comes before the point."""
     text = FILLER.sub("", text) or text
@@ -612,14 +617,17 @@ def tidy(text: str) -> str:
         text,
         flags=re.IGNORECASE,
     )
-    # "Were gonna watch something" is we're, "were the lights on" is not.
-    text = re.sub(
-        r"(^|[,.;] ?|\b(?:so|and|because|since|but|now) )were"
-        r" (?!(?:the|any|all|my|our|your|his|her|those|these|there|they|you|we|both|some)\b)",
-        r"\1we're ",
-        text,
-        flags=re.IGNORECASE,
-    )
+    # "Were gonna watch something" is we're, "were the lights on" is not, and neither
+    # are "were Alex and Sam home" and "were alex and sam home last night".
+    if not BEHIND.search(text):
+        text = re.sub(
+            r"(^|[,.;] ?|\b(?:so|and|because|since|but|now) )were"
+            r" (?!(?:the|any|all|my|our|your|his|her|those|these|there|they|you|we|both"
+            r"|some)\b|(?-i:[A-Z]))",
+            r"\1we're ",
+            text,
+            flags=re.IGNORECASE,
+        )
     return with_digits(text)
 
 

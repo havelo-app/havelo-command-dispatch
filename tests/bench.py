@@ -370,7 +370,7 @@ def weather():
 
 def past():
     good = True
-    for name in ("past_test.py", "why_test.py", "to_do_test.py"):
+    for name in ("past_test.py", "why_test.py", "to_do_test.py", "people_test.py"):
         docker("cp", "-q", str(HERE / name), f"{NAME}:/tmp/{name}")
         test = ("python3", f"/tmp/{name}")
         good &= subprocess.run(["docker", "exec", NAME, *test]).returncode == 0

@@ -337,7 +337,12 @@ def in_parts(times: list[Time], period: Period) -> list[Time]:
 
 
 def look_up_times(
-    hass: HomeAssistant, state: State, on: bool, period: Period, added: datetime | None
+    hass: HomeAssistant,
+    state: State,
+    on: bool,
+    period: Period,
+    added: datetime | None,
+    read: Callable[[State], bool | None] = is_on,
 ) -> tuple[list[Time], datetime]:
     start, end = dt_util.as_utc(period.start), dt_util.as_utc(period.end)
     since, restarts = _limits(hass, start)
@@ -348,8 +353,28 @@ def look_up_times(
     if added and not any(row.last_changed < added for row in rows):
         since = max(since, added)
         restarts.append(added)
-    times, since = find_times(rows, on, start, end, restarts, since)
+    times, since = find_times(rows, on, start, end, restarts, since, read)
     return in_parts(times, period), since
+
+
+def look_up_stays(
+    hass: HomeAssistant, state: State, period: Period
+) -> dict[str, list[Time]]:
+    start, end = dt_util.as_utc(period.start), dt_util.as_utc(period.end)
+    since, restarts = _limits(hass, start)
+    if since >= end:
+        return {}
+    rows = _rows(hass, Source(state), start, end)
+
+    def times_at(place: str) -> list[Time]:
+        def is_there(row: State) -> bool | None:
+            return None if row.state in DEAD else row.state == place
+
+        found, _ = find_times(rows, True, start, end, restarts, since, is_there)
+        return in_parts(found, period)
+
+    places = dict.fromkeys(row.state for row in rows if row.state not in DEAD)
+    return {place: times for place in places if (times := times_at(place))}
 
 
 @dataclass(frozen=True)
@@ -479,13 +504,24 @@ async def async_read(
 
 
 async def async_read_times(
-    hass: HomeAssistant, state: State, on: bool, period: Period
+    hass: HomeAssistant,
+    state: State,
+    on: bool,
+    period: Period,
+    read: Callable[[State], bool | None] = is_on,
 ) -> tuple[list[Time], datetime] | str:
     entry = er.async_get(hass).async_get(state.entity_id)
     added = entry.created_at if entry else None
     return await async_read(
-        hass, look_up_times, state.entity_id, state, on, period, added
+        hass, look_up_times, state.entity_id, state, on, period, added, read
     )
+
+
+async def async_read_stays(
+    hass: HomeAssistant, state: State, period: Period
+) -> dict[str, list[Time]] | str:
+    """Return each place that someone was at, and when."""
+    return await async_read(hass, look_up_stays, state.entity_id, state, period)
 
 
 def source_of(state: State) -> Source | None:

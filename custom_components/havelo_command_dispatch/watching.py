@@ -71,7 +71,7 @@ PLAIN = set(
         " show showed shown see seen saw look looks looking view watch take peek pull pulled"
         " live bring open put display play going happening happened go went"
         " come came coming comes stop stopped arrive arrived park parked drive drove driven"
-        " walk walked visit visited pass passed get got outside out spotted detected"
+        " walk walked visit visited pass passed get got outside out spotted detected house"
     )
 ) | set(words(CAMERA_WORDS))
 # What a camera's name has beside the place it watches.

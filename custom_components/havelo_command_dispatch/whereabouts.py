@@ -3,6 +3,7 @@
 import re
 
 from homeassistant.components.homeassistant.exposed_entities import async_should_expose
+from homeassistant.const import UnitOfLength
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -19,13 +20,13 @@ ASKED = set(
     "a an the my our your is are at in on of it its s where there if whether tell me us"
     " check see can could you do we know please still right now currently yet already"
     " moment home here back house parked away gone out garage driveway drive carport"
-    " outside".split()
+    " outside how far from".split()
 )
 AT_HOME = re.compile(
     r"\b(home|here|back|parked|house|garage|driveway|drive|carport|outside)\b", re.I
 )
 ELSEWHERE = re.compile(r"\b(away|gone|out)\b", re.IGNORECASE)
-WHERE = re.compile(r"\bwhere\b", re.IGNORECASE)
+WHERE = re.compile(r"\bwhere\b|\bhow far\b|\bfar (from|away)\b", re.IGNORECASE)
 # A tracker can tell that it is home, but not where.
 EXACTLY = re.compile(r"\b(garage|driveway|drive|carport|outside)\b", re.IGNORECASE)
 CAMERA = re.compile(r"\b(camera|cam|doorbell)\b", re.IGNORECASE)
@@ -48,36 +49,36 @@ def say_where(hass: HomeAssistant, home: Home, text: str) -> str:
     text = PARKED.sub("where is", text)
     if not any(form.search(text) for form in (AT_HOME, ELSEWHERE, WHERE)):
         return ""
-    trackers = _trackers(hass)
-    named = set(words(text)) - ASKED
-    exposed = [
-        (name, state)
-        for name, state in trackers
-        if async_should_expose(hass, "conversation", state.entity_id)
-    ]
-    if found := [one for one in exposed if named and named <= set(words(one[0]))]:
-        return _say(home, found, text)
-    # "Alex's car" may have another name in Home Assistant, which the answer says.
-    about = set(words(OWNED.sub(" ", text))) - ASKED
+    if found := find_cars(hass, home, text, ASKED):
+        return _say(hass, home, found, text)
+    about = _about(text, ASKED)
     any_car = about <= VEHICLES
     if not about or not (any_car or _has_parts(home, about)):
         return ""
-    ours = [
-        (name, state)
-        for name, state in trackers
-        if _is_vehicle(home, name) and (any_car or about <= set(words(name)))
-    ]
-    if found := [one for one in ours if one in exposed]:
-        return _say(home, found, text)
     # Only a tracker can tell whose car it is, so these don't say yes.
     if any_car and (said := _say_seen(hass, home)):
         return said
-    if ours:
-        name = ours[0][0]
-        return f"{name}'s location isn't exposed to Assist in Home Assistant."
+    if ours := _cars(hass, home, about):
+        return say_not_exposed(ours[0][0])
     if said := _say_hint(hass, home, set() if any_car else about):
         return f"I can't tell for sure, but {said}"
     return UNKNOWN
+
+
+def find_cars(
+    hass: HomeAssistant, home: Home, text: str, asked: set[str]
+) -> list[tuple[str, State]]:
+    """Find what they named, or their cars, if the rest is only what was asked."""
+    exposed = [
+        (name, state)
+        for name, state in _trackers(hass)
+        if async_should_expose(hass, "conversation", state.entity_id)
+    ]
+    named = set(words(text)) - asked
+    if found := [one for one in exposed if named and named <= set(words(one[0]))]:
+        return found
+    about = _about(text, asked)
+    return [one for one in _cars(hass, home, about) if one in exposed]
 
 
 def find_car_locks(hass: HomeAssistant, home: Home, text: str) -> list[Device] | None:
@@ -98,6 +99,42 @@ def find_car_locks(hass: HomeAssistant, home: Home, text: str) -> list[Device] |
         if _is_vehicle(home, name) and (not named or name in named):
             found.append(lock)
     return found
+
+
+def how_far(hass: HomeAssistant, state: State) -> str:
+    """Return "2 miles from home" for what is away from every zone, if it is known."""
+    place = [state.attributes.get(key) for key in ("latitude", "longitude")]
+    if state.state != "not_home" or None in place:
+        return ""
+    distance = hass.config.distance(*place)
+    return "" if distance is None else say_far(distance, hass.config.units.length_unit)
+
+
+def say_far(distance: float, unit: str) -> str:
+    far = max(0.1, round(distance, 1 if distance < 9.95 else None))
+    name = "mile" if unit == UnitOfLength.MILES else "kilometer"
+    return f"{far:g} {name}{'' if far == 1 else 's'} from home"
+
+
+def say_not_exposed(name: str) -> str:
+    return f"{name}'s location isn't exposed to Assist in Home Assistant."
+
+
+def _about(text: str, asked: set[str]) -> set[str]:
+    """Return what is left of the words."""
+    # "Alex's car" may have another name in Home Assistant, which the answer says.
+    return set(words(OWNED.sub(" ", text))) - asked
+
+
+def _cars(hass: HomeAssistant, home: Home, about: set[str]) -> list[tuple[str, State]]:
+    any_car = bool(about) and about <= VEHICLES
+    if not (any_car or (about and _has_parts(home, about))):
+        return []
+    return [
+        (name, state)
+        for name, state in _trackers(hass)
+        if _is_vehicle(home, name) and (any_car or about <= set(words(name)))
+    ]
 
 
 def _trackers(hass: HomeAssistant) -> list[tuple[str, State]]:
@@ -184,7 +221,9 @@ def _say_hint(hass: HomeAssistant, home: Home, about: set[str]) -> str:
     return ""
 
 
-def _say(home: Home, found: list[tuple[str, State]], text: str) -> str:
+def _say(
+    hass: HomeAssistant, home: Home, found: list[tuple[str, State]], text: str
+) -> str:
     home.show(state for _, state in found)
     said = []
     for name, state in found:
@@ -195,7 +234,10 @@ def _say(home: Home, found: list[tuple[str, State]], text: str) -> str:
         if at_home:
             where = "is home"
         elif state.state == "not_home":
+            far = how_far(hass, state)
             where = "is away" if ELSEWHERE.search(text) else "isn't home"
+            if far and (WHERE.search(text) or not ELSEWHERE.search(text)):
+                where = f"is {far}"
         else:
             where = f"is at {state.state}"
         lead = ""

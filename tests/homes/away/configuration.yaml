@@ -1,5 +1,7 @@
 homeassistant:
   name: Home
+  latitude: 41.85
+  longitude: -87.65
   time_zone: America/Chicago
   unit_system: us_customary
 api:
@@ -11,3 +13,7 @@ websocket_api:
 recorder:
   commit_interval: 1
 mqtt:
+zone:
+  - name: Work
+    latitude: 41.88
+    longitude: -87.63
