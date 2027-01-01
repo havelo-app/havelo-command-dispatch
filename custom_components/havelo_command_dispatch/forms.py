@@ -686,13 +686,16 @@ def names_degrees(home: Home, text: str) -> bool:
     """Whether "set the bedroom to 71" is a temperature and not a brightness."""
     low, high = (15, 27) if home.celsius else (58, 82)
     amounts = [int(amount) for amount in re.findall(r"\b\d+\b", text)]
+    # "The bedroom" may have its thermostat in the "Main Bedroom".
+    rooms = home.rooms_in(text)
+    rooms += [near for room in rooms for near in home.rooms_ending(room)]
     return bool(
         amounts
         and all(low <= amount <= high for amount in amounts)
         and not re.search(r"%|\bpercent\b", text, re.IGNORECASE)
         and not kinds_in(text)
         and any(
-            device.domain == "climate" and device.area in home.rooms_in(text)
+            device.domain == "climate" and device.area in rooms
             for device in home.others
         )
     )
