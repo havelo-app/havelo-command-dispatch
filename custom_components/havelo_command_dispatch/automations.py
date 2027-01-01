@@ -154,7 +154,7 @@ async def async_find_stopped(
     for state in automations:
         item_id = str(state.attributes.get("id") or "")
         buckets = hass.data[DATA_TRACE].get(f"automation.{item_id}")
-        for run in buckets.runs.values() if buckets else ():
+        for run in buckets.all_traces() if buckets else ():
             trace = run.as_extended_dict()
             at = trace["timestamp"]["start"]
             at = dt_util.parse_datetime(at) if isinstance(at, str) else at
