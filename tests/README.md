@@ -32,15 +32,16 @@ An AI server usually answers one request at a time, so don't run two of these at
 | `homes/away` | The same questions while everyone is still out, and where they are |
 | `homes/history` | A week of doors, lights, temperatures and energy to ask about, in °F |
 | `homes/reasons` | Automations, a script, a scene, people and a speaker that changed things, to ask why |
+| `homes/music` | Speakers that can look up music, one of them listed twice, a radio, a TV and a week of what they played |
 | `homes/big-house` | Two bedrooms, rooms without a thermostat, and a TV that is listed twice, in °F |
 | `homes/no-rooms` | A home where nobody has made a room yet |
 
 A home is a folder with:
 
 - `configuration.yaml`: the time zone and units
-- `devices.json`: the devices, their rooms and their states. `platform`, `uid` and `translation_key` say which integration one is from, for rules that depend on it. A `history` lists earlier states with the hours since each began, or a day and time such as `1 07:42` for yesterday, and how often the connection was lost after that
+- `devices.json`: the devices, their rooms and their states. `platform`, `uid` and `translation_key` say which integration one is from, for rules that depend on it. A `history` lists earlier states with the hours since each began, or a day and time such as `1 07:42` for yesterday, and how often the connection was lost after that. `played` does the same with albums from `fake_devices/library.py`, and a speaker with `searches` can look them up
 - `.txt` files with requests, one on each line, unless `checks.py` has them all
 - `chat.txt`, if it has any: general questions, where any answer will do
-- `expected.tsv` and `checks.py`, both optional. `DRAWN` and `ACTIVITY` in `checks.py` check what an app gets to draw
+- `expected.tsv` and `checks.py`, both optional. `DRAWN`, `ACTIVITY` and `MUSIC` in `checks.py` check what an app gets to draw
 
 `bench.py start FOLDER` starts any of them, so you can keep a copy of your own home anywhere.

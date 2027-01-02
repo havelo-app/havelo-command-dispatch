@@ -18,6 +18,8 @@ from homeassistant.helpers.discovery import async_load_platform
 from homeassistant.helpers.entity import Entity
 from homeassistant.util import dt as dt_util
 
+from .library import played
+
 DOMS = [
     "lock",
     "light",
@@ -126,6 +128,9 @@ async def async_setup(hass, config):
     causes = {e["id"]: e for e in d if e["domain"] == "context"}
     events = [e for e in d if e["domain"] == "event"]
     d = [e for e in d if e["domain"] in DOMS]
+    for e in d:
+        if "played" in e:
+            e["history"] = [*played(e["played"]), *e.get("history", ())]
     hass.data["fake"] = {"all": d, "ents": {}, "causes": causes, "contexts": {}}
     par = {}
     for e in d:

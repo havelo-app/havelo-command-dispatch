@@ -362,6 +362,8 @@ async def check():
                 good = good and drawn(home.extra.get("history") or [])
             if drawn := getattr(checks, "ACTIVITY", {}).get(text):
                 good = good and drawn(home.extra)
+            if drawn := getattr(checks, "MUSIC", {}).get(text):
+                good = good and drawn(home.extra.get("music") or {})
             right += good
             print("PASS" if good else "FAIL", " / ".join(turns), "|", said, flush=True)
     print(f"=== {right} of {len(checks.CHECKS)} checks", flush=True)
@@ -377,7 +379,8 @@ def weather():
 
 def past():
     good = True
-    for name in ("past_test.py", "why_test.py", "to_do_test.py", "people_test.py"):
+    tests = ("past", "why", "to_do", "people", "music")
+    for name in (f"{test}_test.py" for test in tests):
         docker("cp", "-q", str(HERE / name), f"{NAME}:/tmp/{name}")
         test = ("python3", f"/tmp/{name}")
         good &= subprocess.run(["docker", "exec", NAME, *test]).returncode == 0
