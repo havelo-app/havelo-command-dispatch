@@ -106,6 +106,7 @@ from .forms import (
     opening,
     pick_schema,
     plans_ahead,
+    play_schema,
     questions_and_commands,
     room_schema,
     schema,
@@ -162,6 +163,17 @@ from .past import (
     wants_on,
 )
 from .periods import is_during, is_unread, past_period
+from .play import KINDS as PLAY_KINDS
+from .play import (
+    NONE_CAN,
+    NOT_PLAYED,
+    PLAYS,
+    Jukebox,
+    Wish,
+    asks_to_play,
+    names_music,
+    split_play,
+)
 from .readings import (
     ALARM,
     FULL,
@@ -308,6 +320,8 @@ class Waiting:
     offer: str = ""
     # The unknown room that the answer replaces.
     place: str = ""
+    # What to play, once they say where or which one.
+    wish: Wish | None = None
 
     def answered(self, home: Home, heard: str) -> str:
         """Put the answer in the request."""
@@ -482,6 +496,11 @@ def _resumes_media(text: str) -> bool:
     )
 
 
+def _only_plays(actions: list[dict[str, Any]]) -> bool:
+    wanted = {(action["what"], action["do"]) for action in actions}
+    return wanted == {("TV or speaker", "play")}
+
+
 OWN_SUBJECT = re.compile(
     r"\S\W+(?:i|we|he|she|they|there)(?:['’]\w+)? \w+|\b(?:i|we|he|she|they|it|there)['’]\w+\b",
     re.IGNORECASE,
@@ -618,6 +637,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             or SLIGHTLY.search(heard)
             or asks_ahead(home, heard)
             or self._spares_tv(home, user_input)
+            or (waiting and waiting.wish)
         )
         if exact and (
             response := await conversation.async_handle_intents(
@@ -672,6 +692,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                     self.hass, home, listed[-1:], text, user_input.context, here
                 )
                 speech, asks = " ".join(outcome.said), outcome.asks
+            elif found := await self._async_play_on(home, waiting, heard, user_input):
+                speech, asks = found
             else:
                 speech, asks = await self._async_answer(home, text, user_input)
             failed = False
@@ -695,6 +717,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 home.restated or text,
                 question.offer if question else home.offer,
                 question.place if question else "",
+                home.wish,
             )
 
         chat_log.async_add_assistant_content_without_tools(
@@ -816,6 +839,38 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         finally:
             home.shown = before | home.shown
         return speech, asks
+
+    async def _async_play_on(
+        self,
+        home: Home,
+        waiting: Waiting | None,
+        heard: str,
+        user_input: conversation.ConversationInput,
+    ) -> tuple[str, bool] | None:
+        """Play what they asked for, now that they say where or which one."""
+        if not (waiting and waiting.wish):
+            return None
+        jukebox = Jukebox(self.hass, home, heard, user_input.context, None)
+        return await jukebox.async_go_on(waiting.wish, heard)
+
+    async def _async_play(
+        self,
+        home: Home,
+        text: str,
+        user_input: conversation.ConversationInput,
+        here: str | None,
+        sure: bool = True,
+    ) -> tuple[str, bool] | None:
+        """Play what they named, or nothing if they may mean something else."""
+        jukebox = Jukebox(self.hass, home, text, user_input.context, here)
+        if not jukebox.able:
+            return (NONE_CAN, False) if sure else None
+        answer = await self._async_ask(
+            home, jukebox.question, play_schema(*PLAY_KINDS, NOT_PLAYED)
+        )
+        if not sure and answer["kind"] == NOT_PLAYED:
+            return None
+        return await jukebox.async_play(answer["called"], answer["kind"])
 
     async def _async_ask_then_do(
         self,
@@ -1104,6 +1159,11 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 self.hass, home, [action], text, user_input.context, here
             )
             return " ".join(outcome.said), outcome.asks
+        if parts := split_play(home, text):
+            return await self._async_each(home, parts, user_input)
+        if asks_to_play(home, text):
+            if found := await self._async_play(home, text, user_input, here):
+                return found
         if asks_weather(text) and not home.has(WEATHER) and FORECAST.search(text):
             return NO_WEATHER, False
         if SAYS_CAMERA.search(text) and SHOWS.search(text) and not home.cameras:
@@ -1218,6 +1278,11 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                     return noted
                 if home.only_told:
                     return NOTHING_TO_DO, False
+                if PLAYS.search(text) and not is_question(text):
+                    if found := await self._async_play(
+                        home, text, user_input, here, sure=False
+                    ):
+                        return found
                 # Anything that isn't a question or a greeting is something to do.
                 talks = is_question(text) or SMALL_TALK.search(text)
                 answers = all(action["do"] == "answer" for action in actions)
@@ -1230,6 +1295,9 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 # Talking makes the AI server drop what it read about the home.
                 self._async_warm_up_soon()
                 return speech, False
+            if _only_plays(wanted) and names_music(home, text):
+                if found := await self._async_play(home, text, user_input, here):
+                    return found
             outcome = await async_run(
                 self.hass, home, wanted, text, user_input.context, here
             )

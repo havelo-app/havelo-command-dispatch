@@ -19,6 +19,7 @@ from .cameras import Camera, Look, async_read_cameras
 
 if TYPE_CHECKING:
     from .happened import Missed
+    from .play import Wish
 
 KINDS = {"light": "lights", "cover": "shades", "fan": "fans", "switch": "switches"}
 # Doors that let someone in are never moved by a guess.
@@ -182,6 +183,8 @@ class Home:
         self.cause: dict[str, Any] = {}
         # And for what plays, or played.
         self.music: dict[str, Any] = {}
+        # What to play, for when they answer where or which one.
+        self.wish: Wish | None = None
         # Each average or reading of the past that is said, to compare them.
         self.numbers: list[float] = []
         # What last happened, which way it went and when.
@@ -424,6 +427,9 @@ class Home:
                     return True
         inside = [d for d in (*self.devices, *self.others) if d.area == room]
         return bool(self.close_to(text, inside))
+
+    def names_of(self, room: str) -> tuple[str, ...]:
+        return (room, *self._aliases[room])
 
     def room_words(self, room: str) -> set[str]:
         """Return the words of a room's name and its other names."""

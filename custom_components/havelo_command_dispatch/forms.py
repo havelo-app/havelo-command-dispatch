@@ -1280,6 +1280,11 @@ def note_schema() -> dict[str, Any]:
     return _answer(answer=choices, item={"type": "string"})
 
 
+def play_schema(*kinds: str) -> dict[str, Any]:
+    """Describe the answer to what they want to hear or watch."""
+    return _answer(called={"type": "string"}, kind=_choice(*kinds))
+
+
 def fits_schema() -> dict[str, Any]:
     """Describe the answer to FITS_PROMPT."""
     return _answer(wants={"type": "string"}, device=_choice(FITS, "cannot do it"))

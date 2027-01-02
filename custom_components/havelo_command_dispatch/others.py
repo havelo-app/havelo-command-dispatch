@@ -40,6 +40,7 @@ from .forms import (
 )
 from .home import Device, Home, join, words
 from .music import PLAYING, is_tv, read_song, say_playing
+from .play import NONE_CAN, WHAT_TO_PLAY, can_look_up
 from .readings import find, other_kind, say
 from .weather import FORECASTS, Forecast, elsewhere
 
@@ -495,7 +496,9 @@ class Others:
                 if not {"resume", "unpause", "continue", "keep"} & set(
                     words(self.text)
                 ):
-                    return Reply("I can't pick what to play yet.")
+                    if any(map(can_look_up, everything)):
+                        return Reply(WHAT_TO_PLAY, asks=True)
+                    return Reply(NONE_CAN)
                 if playing:
                     self.home.show(playing[:4])
                     names = join([state.name for state in playing][:4])

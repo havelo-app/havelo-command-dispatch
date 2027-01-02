@@ -71,6 +71,7 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **What happened while we were out** | Says who came by, what was open and if an alarm went off |
 | **Why is the hallway light on** | Names the automation, scene or person, and what set it off |
 | **Why didn't the porch light come on** | Says which automation should have, and what stopped it |
+| **Play Saltwater in the den** | Plays it, or asks which one if several songs have that name |
 | **What's playing** | Says which song, and where |
 | **Show me the backyard** | Shows the camera, in Havelo |
 | **Am I free tomorrow afternoon** | Lists what's on your calendars then |
@@ -107,6 +108,8 @@ Home Assistant doesn't expose calendars, cameras, people, weather services and m
 
 For a camera, expose its person, vehicle and animal sensors too. Cameras from UniFi Protect, Reolink, Frigate and ONVIF have these if they can tell people, vehicles or animals apart.
 
+To choose music, a speaker needs an integration that can search for it, such as Music Assistant or Sonos.
+
 “What happened” covers the doors, windows, locks, cameras, alarms and people you expose. “While we were out” is the last time nobody was home, or every time on the day you name, as in “while we were out on Sunday”. It goes by the people in Home Assistant, so it doesn't know about guests.
 
 “Why” covers the devices you expose, and names an automation even if you don't expose it. A wall switch or a device's own app leaves no record in Home Assistant, so it says when it can't tell. It knows what stopped an automation for its last 5 runs, which is what Home Assistant keeps.
@@ -127,7 +130,7 @@ About 4 in 5 requests were right on everyday phrasing it had never seen. Some mi
 
 When it can't tell which room or device you mean, it asks. Answer with the name.
 
-It can't choose music or shows, send messages, wait for something to happen, or pick part of a group, such as half of the lights.
+It can't choose shows, send messages, wait for something to happen, or pick part of a group, such as half of the lights.
 
 ## Development
 
