@@ -128,6 +128,15 @@ from .happened import (
     without_trip,
 )
 from .home import COMMON, KINDS, Device, Home, words
+from .listened import (
+    ASKS_WHAT,
+    SOUND,
+    Listened,
+    Listener,
+    asks_song,
+    listened,
+    read_listened,
+)
 from .looking_back import (
     as_said,
     async_answer_number,
@@ -382,6 +391,15 @@ def _has_time(home: Home) -> bool:
     return any(
         state.attributes.get("device_class") == "timestamp"
         for state in home.shown.values()
+    )
+
+
+def _asks_what_played(text: str, states: list[State]) -> bool:
+    """Whether the AI took this for a question about music or a TV, and it is over."""
+    return bool(states) and all(
+        state.domain == "media_player"
+        and bool(ASKS_WHAT.search(text) or SOUND.search(text))
+        for state in states
     )
 
 
@@ -808,6 +826,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if why and (found := await self._async_reason(home, why, user_input)):
                 return found
             asks_it = is_question(text) or not COMMANDS.search(text)
+            if heard := read_listened(home, text, now):
+                return await self._async_listen(home, heard, user_input), False
             if asked and not asks_calendar(text):
                 return await self._async_look_back(home, asked, user_input)
             if found := self._compare_now(home, text, user_input):
@@ -833,12 +853,27 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 return found or (speech, False)
             if home.look or home.missed:
                 speech = await self._async_watch(home, text, speech)
+            elif past and _asks_what_played(text, list(shows.values())):
+                heard = listened(text, now)
+                return await self._async_listen(home, heard, user_input), False
             elif past and shows and not (home.events or _has_time(home)):
                 speech = await async_add_time(self.hass, home, text, speech)
                 await async_draw_last(self.hass, home)
         finally:
             home.shown = before | home.shown
         return speech, asks
+
+    async def _async_listen(
+        self, home: Home, asked: Listened, user_input: conversation.ConversationInput
+    ) -> str:
+        """Say what played before."""
+        if is_during(asked.about):
+            return NO_CLOCK
+        if is_unread(asked.about):
+            return UNSURE
+        here = self._room_of(user_input)
+        home.shown = {}
+        return await Listener(self.hass, home, asked, here).async_answer()
 
     async def _async_play_on(
         self,
@@ -995,6 +1030,9 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 if home.look or home.missed:
                     return await self._async_watch(home, asked.text, speech), False
             states = list((home.shown or home.among).values())
+            if _asks_what_played(asked.text, states):
+                heard = listened(asked.text, dt_util.now())
+                return await self._async_listen(home, heard, user_input), False
             sources = [found for s in states if (found := source_of(s))]
             if not sources and (measure := measure_of(text)):
                 found = (from_device(self.hass, state, measure) for state in states)
@@ -1268,6 +1306,12 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             # "Can I wash the car tomorrow" depends on the weather.
             if not wanted and wide and plans_ahead(home, text):
                 wanted = [{"what": WEATHER, "do": "check", "when": "today"}]
+                left_out = False
+            if not wanted and wide and asks_song(home, text):
+                rooms = home.rooms_in(text)
+                scope = "rooms" if rooms else "whole home"
+                action = {"what": "TV or speaker", "do": "check"}
+                wanted = [{**action, "where": rooms, "scope": scope}]
                 left_out = False
             if not wanted:
                 if not wide:

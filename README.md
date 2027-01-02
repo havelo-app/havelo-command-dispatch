@@ -73,6 +73,7 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **Why didn't the porch light come on** | Says which automation should have, and what stopped it |
 | **Play Saltwater in the den** | Plays it, or asks which one if several songs have that name |
 | **What's playing** | Says which song, and where |
+| **What did we listen to last night** | Says how many songs, where, and who played the most |
 | **Show me the backyard** | Shows the camera, in Havelo |
 | **Am I free tomorrow afternoon** | Lists what's on your calendars then |
 | **Set the thermostat to 72** | Asks which one, if there are several |

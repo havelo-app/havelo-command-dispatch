@@ -281,7 +281,7 @@ def find_times(
     return times, max(start, since)
 
 
-def _limits(hass: HomeAssistant, start: datetime) -> tuple[datetime, list[datetime]]:
+def limits(hass: HomeAssistant, start: datetime) -> tuple[datetime, list[datetime]]:
     """Return how far back the records go, and when Home Assistant restarted.
 
     Must run in the recorder's own threads.
@@ -356,7 +356,7 @@ def look_up_times(
     read: Callable[[State], bool | None] = is_on,
 ) -> tuple[list[Time], datetime]:
     start, end = dt_util.as_utc(period.start), dt_util.as_utc(period.end)
-    since, restarts = _limits(hass, start)
+    since, restarts = limits(hass, start)
     if since >= end:
         return [], since
     rows = _rows(hass, Source(state), start, end)
@@ -372,7 +372,7 @@ def look_up_stays(
     hass: HomeAssistant, state: State, period: Period
 ) -> dict[str, list[Time]]:
     start, end = dt_util.as_utc(period.start), dt_util.as_utc(period.end)
-    since, restarts = _limits(hass, start)
+    since, restarts = limits(hass, start)
     if since >= end:
         return {}
     rows = _rows(hass, Source(state), start, end)
@@ -404,7 +404,7 @@ def look_up_every(
     from homeassistant.components.recorder import history  # noqa: PLC0415
 
     start, end = dt_util.as_utc(period.start), dt_util.as_utc(period.end)
-    since, restarts = _limits(hass, start)
+    since, restarts = limits(hass, start)
     times: dict[str, list[Time]] = {one.state.entity_id: [] for one in asked}
     if since >= end:
         return times, since
@@ -433,7 +433,7 @@ type Points = list[tuple[datetime, float | None]]
 def look_up_numbers(
     hass: HomeAssistant, source: Source, period: Period
 ) -> tuple[Points, datetime]:
-    since, _ = _limits(hass, period.start)
+    since, _ = limits(hass, period.start)
     start, end = dt_util.as_utc(period.start), dt_util.as_utc(period.end)
     points: Points = []
     if since >= end:
