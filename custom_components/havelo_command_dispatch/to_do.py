@@ -35,15 +35,21 @@ ARTICLES = set("a an the my our your his her their some".split())
 DID = dict(
     pair.split(":")
     for pair in "bring:brought build:built buy:bought catch:caught cut:cut do:did"
-    " draw:drew drive:drove eat:ate feed:fed find:found fly:flew get:got give:gave"
-    " go:went grind:ground hang:hung hear:heard hold:held keep:kept lay:laid"
+    " draw:drew drink:drank drive:drove eat:ate feed:fed find:found fly:flew get:got give:gave"
+    " go:went grind:ground hang:hung have:had hear:heard hold:held keep:kept lay:laid"
     " leave:left lend:lent light:lit make:made meet:met pay:paid put:put read:read"
     " ring:rang run:ran see:saw sell:sold send:sent set:set sew:sewed shut:shut"
     " speak:spoke spend:spent sweep:swept take:took teach:taught tell:told throw:threw"
     " wake:woke wash:washed wind:wound write:wrote".split()
 )
-# "I haven't called the plumber" changes nothing on a list.
-NOT_YET = re.compile(r"\b(not|never|\w+n['’]?t)\b", re.IGNORECASE)
+# "I haven't called the plumber" changes nothing on a list, but "don't let me forget
+# to call the plumber" does.
+NOT_YET = re.compile(
+    r"\b(not|never|cannot|\w+n['’]t"
+    r"|(do|does|did|is|are|was|were|has|have|had|ca|wo|could|would|should)nt)\b"
+    r"(?!\s+let\s+(me|us)\s+forget\b)",
+    re.IGNORECASE,
+)
 # "I need the car washed" is still to do.
 WANTS = re.compile(
     r"\b(needs?|wants?|should|must|have to|has to|got to|gotta|gonna|going to|will|would"
@@ -56,6 +62,13 @@ SAYS_DONE = re.compile(
     re.IGNORECASE,
 )
 REMINDS = re.compile(r"\bremind(er)?\b", re.IGNORECASE)
+# What comes before the thing itself when they want to be reminded of it.
+NOT_TO_FORGET = re.compile(
+    r"^.*?\b(?:remind|remember|forget)\b.*?\bto\b\s+", re.IGNORECASE
+)
+# "We ran out of milk" and "I used the last of the soap" call for more.
+SPENT = re.compile(r"\b(out of|last of|no more|none left)\b", re.IGNORECASE)
+NOT_LISTED = "I didn't find that on your lists."
 LONG = re.compile(r"\b(week|month)\b", re.IGNORECASE)
 WEEK = timedelta(days=7)
 
@@ -274,6 +287,11 @@ def find_done(items: Iterable[Item], text: str) -> list[Item]:
     return [item for item, _ in found.values()]
 
 
+def without_asking(item: str) -> str:
+    """Return "call grandma" for "remind me to call grandma"."""
+    return NOT_TO_FORGET.sub("", item) or item
+
+
 def in_their_words(item: str, text: str) -> str:
     """Return "book the dentist" for the "book dentist" that the AI made of it."""
     said, own = re.findall(r"[\w'’-]+", text), words(item)
@@ -289,9 +307,32 @@ def was_done(item: str, text: str) -> bool | None:
     verb, *rest = [word for word in words(item) if word not in ARTICLES] or [""]
     if not rest or len(said & set(rest)) * 2 < len(rest):
         return None
+    if SAYS_DONE.search(text) and (verb.endswith("ed") or verb in DID.values()):
+        return True
     if verb in said or WANTS.search(text):
         return False
     return True if _did(verb) & said else None
+
+
+def is_other_deed(item: str, text: str) -> bool:
+    """Whether they did something else: "I paid the plumber", not "called"."""
+    verb, *rest = [word for word in words(item) if word not in ARTICLES] or [""]
+    return bool(rest and SAYS_DONE.search(text)) and not (
+        (_did(verb) | {verb}) & set(words(text))
+    )
+
+
+def is_about(item: str, text: str) -> bool:
+    """Whether they name all that this is about, whatever they did with it."""
+    _, *rest = [word for word in words(item) if word not in ARTICLES] or [""]
+    return bool(set(rest) - COMMON) and set(rest) <= set(words(text))
+
+
+def as_done(item: str) -> str:
+    """Return "I called the plumber" for "Call the plumber"."""
+    verb, _, rest = item.partition(" ")
+    verb = verb.lower()
+    return f"I {DID.get(verb) or verb.removesuffix('e') + 'ed'} {rest}"
 
 
 def _did(verb: str) -> set[str]:

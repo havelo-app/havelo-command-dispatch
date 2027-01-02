@@ -157,6 +157,10 @@ class Home:
         self.asker: str | None = None
         # What they want in plain words, for when the answer to a question comes.
         self.restated = ""
+        # What to do when that answer is yes.
+        self.offer = ""
+        # They told about something that is for no list.
+        self.only_told = False
         # The only devices to change, when those were just asked about.
         self.only: set[str] | None = None
         # What an app needs to draw what the answer says about the past.

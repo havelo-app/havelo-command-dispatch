@@ -638,8 +638,11 @@ class Others:
         if self.do == "add":
             self.home.show([state])
             return await self._add(state, items)
-        if not named:
-            state = await self._list_with(states, items) or state
+        if not named or to_do.SAYS_DONE.search(self.text):
+            found = await self._list_with(states, items)
+            if not found and to_do.SAYS_DONE.search(self.text):
+                return Reply(to_do.NOT_LISTED)
+            state = found or state
         self.home.show([state])
         return await self._check_off(state, items)
 
@@ -686,6 +689,11 @@ class Others:
 
     async def _add(self, state: State, items: list[str]) -> Reply:
         before = await self._items(state)
+        new = [i for i in items if not any(b.is_same(i) and not b.done for b in before)]
+        if new and self.action.get("asks"):
+            self.home.choices = ["Yes", "No"]
+            self.home.offer = f"add {join(new)} to my shopping list"
+            return Reply(f"Should I add {join(new)} to {state.name}?", asks=True)
         added, known, failed, reopened = [], [], [], []
         for said in items:
             same = [item for item in before if item.is_same(said)]
@@ -730,6 +738,8 @@ class Others:
         done, missing, checked = [], [], []
         for said in items:
             found = to_do.find(left, said)
+            if found and self._did_other(state, found):
+                return Reply(self._ask_if_done(found), asks=True)
             if found and await self._update(state, found, "completed"):
                 left.remove(found)
                 done.append(found.summary)
@@ -739,6 +749,38 @@ class Others:
         self.home.todo = to_do.Shown([state.entity_id], checked=checked).given()
         speech = to_do.say_checked(done, missing, len(left), state.name)
         return Reply(speech, changed=bool(done))
+
+    def _did_other(self, state: State, item: to_do.Item) -> bool:
+        """Whether what they did isn't what this says: they paid, and didn't call."""
+        return not to_do.is_for_shopping(state) and to_do.is_other_deed(
+            item.summary, self.text
+        )
+
+    def _ask_if_done(self, item: to_do.Item) -> str:
+        self.home.choices = ["Yes", "No"]
+        self.home.offer = to_do.as_done(item.summary)
+        return f"Is “{item.summary}” done?"
+
+    async def async_named_item(self) -> tuple[State, to_do.Item] | None:
+        """Return the one thing to do that they name all of: "the books are back"."""
+        lists = [d for d in self.home.others if d.domain == "todo"]
+        states = self._ready([d for d in lists if not to_do.is_for_shopping(d)])
+        read = await asyncio.gather(*map(self._items_or_none, states))
+        about = {
+            item.key: (state, item)
+            for state, items in zip(states, read, strict=True)
+            for item in items or []
+            if not item.done and to_do.is_about(item.summary, self.text)
+        }
+        return next(iter(about.values())) if len(about) == 1 else None
+
+    async def async_ask_done(self) -> str:
+        """Ask about "Call the plumber" when they say that they talked to one."""
+        if not (found := await self.async_named_item()):
+            return ""
+        state, item = found
+        self.home.show([state])
+        return self._ask_if_done(item)
 
     async def async_done(self) -> str:
         """Check off what they say they did, if that is on a list."""

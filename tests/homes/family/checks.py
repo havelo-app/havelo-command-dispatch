@@ -39,6 +39,8 @@ TODAY = is_said(
     " Pay the gas bill at 3:30 PM and Order air filters."
 )
 
+NOTHING = "Okay, I haven't changed anything."
+
 CHECKS = {
     "what do I need to do this week": WEEK,
     "anything on our to-do lists for this week": WEEK,
@@ -85,6 +87,15 @@ CHECKS = {
         "Checked off Water the plants. 3 left.", 3
     ),
     "I called the plumber": has_changed("Checked off Call the plumber. 3 left.", 3),
+    # They may have done something else with the plumber.
+    "I paid the plumber": is_said("Is “Call the plumber” done?"),
+    "I talked to the plumber": is_said("Is “Call the plumber” done?"),
+    # What was eaten isn't something to buy, unless it's all gone.
+    "we had pizza tonight": is_said(NOTHING),
+    "we watched a movie with popcorn": is_said(NOTHING),
+    "we ate all the eggs": is_said("Eggs are already on Shopping."),
+    "we finished the milk": is_said("Milk is already on Shopping."),
+    "we ran out of butter": has_changed("Added butter.", 6),
     "I took the bins out": has_changed("Checked off Take the bins out. 3 left.", 3),
     "I paid the gas bill": has_changed("Checked off Pay the gas bill. 1 left.", 1),
     "I watered the plants and called the plumber": has_changed(

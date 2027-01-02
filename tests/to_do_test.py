@@ -11,16 +11,20 @@ from homeassistant.util import dt as dt_util
 
 sys.path.insert(0, "/config")
 from custom_components.havelo_command_dispatch.to_do import (  # noqa: E402
+    NOT_YET,
     SAYS_DONE,
     Item,
     answer_days,
+    as_done,
     days_asked,
     find_done,
+    is_other_deed,
     read,
     say_added,
     say_checked,
     wants_reminder,
     was_done,
+    without_asking,
 )
 
 dt_util.set_default_time_zone(ZoneInfo("America/Chicago"))
@@ -78,6 +82,7 @@ for text, wanted in (
 for text, wanted in (
     ("I washed the car", True),
     ("we've washed the car", True),
+    ("we went out and had pizza", True),
     ("I need the car washed", False),
     ("I'd like the car washed", False),
     ("we have to get the car washed", False),
@@ -86,6 +91,22 @@ for text, wanted in (
     check(f"{text} is done", bool(SAYS_DONE.search(text)), wanted)
 check("still to do", was_done("wash the car", "I need the car washed"), False)
 check("done", was_done("wash the car", "I washed the car"), True)
+# The AI may write down what they did instead of what there was to do.
+check("did it", was_done("talked to the plumber", "I talked to the plumber"), True)
+for item in (
+    "Call the plumber",
+    "Take the bins out",
+    "Pay the gas bill",
+    "Wash the car",
+):
+    one = Item(item, item)
+    check(f"{as_done(item)} is {item}", find_done([one], as_done(item)), [one])
+for text, wanted in (
+    ("I paid the plumber", True),
+    ("I called the plumber", False),
+    ("I need to pay the plumber", False),
+):
+    check(f"{text} is another deed", is_other_deed("Call the plumber", text), wanted)
 
 given = read(
     [
@@ -184,6 +205,24 @@ for text, for_shopping, wanted in (
     ("put milk on the list", True, False),
 ):
     check(text, wants_reminder(text, for_shopping), wanted)
+
+for text, wanted in (
+    ("I haven't called the plumber", True),
+    ("we did not buy milk", True),
+    ("don't let me forget to call the plumber", False),
+    ("please do not let us forget the milk", False),
+    ("I called the plumber", False),
+):
+    check(text, bool(NOT_YET.search(text)), wanted)
+
+for item, wanted in (
+    ("remind me to call grandma", "call grandma"),
+    ("don't let me forget to take out the trash", "take out the trash"),
+    ("Remember to water the ferns", "water the ferns"),
+    ("call grandma", "call grandma"),
+    ("drive Sam to the airport", "drive Sam to the airport"),
+):
+    check(item, without_asking(item), wanted)
 
 print(f"=== {right} of {total} about lists", flush=True)
 sys.exit(right != total)

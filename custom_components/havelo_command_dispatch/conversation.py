@@ -46,6 +46,7 @@ from .forms import (
     AHEAD,
     ALL_OF_IT,
     ALL_OF_THEM,
+    ATE,
     BUY,
     CALENDAR,
     CAMERA,
@@ -76,6 +77,7 @@ from .forms import (
     STATE_WORDS,
     THING,
     UP,
+    USED_UP,
     WEATHER,
     WHICH,
     WIDE,
@@ -264,6 +266,7 @@ ROOM_DONE = re.compile(r"(Turned (?:on|off)) the (?:lights|fans)")
 CANNOT_REST = "I can't do the rest yet."
 # "Warm up the car" doesn't need to know which room that is.
 VEHICLES = set(words("car truck van suv vehicle motorcycle"))
+NOTHING_TO_DO = "Okay, I haven't changed anything."
 NO_CLOCK = "I don't know when that was. Ask with the time, like from 9 AM to 5 PM."
 # What can be turned off right after asking which of them are on.
 KIND_NAMES = {*KINDS.values(), "TV or speaker", "humidifier", "thermostat"}
@@ -273,7 +276,6 @@ NONSENSE = (
 NO_CALENDAR = "I can't see a calendar. Expose one to Assist in Home Assistant first."
 ONLY_READS = "I can only read the calendar, not change it."
 NO_CAMERAS = "I can't see a camera. Expose one to Assist in Home Assistant first."
-NOT_LISTED = "I didn't find that on your lists."
 NOT_WATCHED = "I can't find a camera for that."
 NO_WEATHER = "I can't see the weather. Expose a weather entity to Assist in Home Assistant first."
 OUTDOORS = re.compile(r"\b(outside|outdoors?|out)\b", re.IGNORECASE)
@@ -691,7 +693,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         if asks:
             self._waiting[chat_log.conversation_id] = Waiting(
                 home.restated or text,
-                question.offer if question else "",
+                question.offer if question else home.offer,
                 question.place if question else "",
             )
 
@@ -1195,7 +1197,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 found = await self._async_look_again(home, text, wanted, here)
                 left_out = left_out or len(found) < len(wanted)
                 if wide and not found:
-                    return CANNOT, False
+                    return (NOTHING_TO_DO if home.only_told else CANNOT), False
                 found = settle_conflicts(drop_left_alone(home, found, text), text)
                 found = drop_unasked_lights(found, text)
                 if has_more_parts(text) and not is_question(text):
@@ -1212,6 +1214,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                     break
                 if noted := await self._async_note(home, text, user_input, here):
                     return noted
+                if home.only_told:
+                    return NOTHING_TO_DO, False
                 # Anything that isn't a question or a greeting is something to do.
                 talks = is_question(text) or SMALL_TALK.search(text)
                 answers = all(action["do"] == "answer" for action in actions)
@@ -1592,19 +1596,32 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             return None
         answer = await self._async_ask(
             home,
-            f'"{text}" is something they: {BUY}, {DO}, {DONE}, {FROM_YOU}, or {ELSE}?',
+            f'"{text}" is something they: {BUY}, {DO}, {DONE}, {USED_UP}, {ATE},'
+            f" {FROM_YOU}, or {ELSE}?",
             note_schema(),
         )
-        item = " ".join(answer["item"].split()).strip(" .")
+        item = to_do.without_asking(" ".join(answer["item"].split()).strip(" ."))
         done = to_do.was_done(item, text)
         if answer["answer"] == DONE and to_do.SAYS_DONE.search(text):
             done = True
-        if answer["answer"] in (FROM_YOU, ELSE) or done is None:
+        told = bool(to_do.SAYS_DONE.search(text))
+        home.only_told = told
+        if answer["answer"] in (FROM_YOU, ATE, ELSE) or done is None:
             return None
         if done:
-            return NOT_LISTED, False
+            others = Others(
+                self.hass, home, {"do": "check"}, text, user_input.context, here
+            )
+            if found := await others.async_ask_done():
+                return found, True
+            return to_do.NOT_LISTED, False
+        # "Fire up the hot tub, so it's ready when we're back" isn't theirs to do.
+        who, where = SAYS_SELF.search(text), text.lower().find(item.lower())
+        if answer["answer"] == DO and who and 0 <= where < who.start():
+            return None
         item = to_do.in_their_words(item, text)
-        about = to_do.TO_BUY if answer["answer"] == BUY else to_do.TO_DO
+        buys = answer["answer"] in (BUY, USED_UP)
+        about = to_do.TO_BUY if buys else to_do.TO_DO
         if about == to_do.TO_DO and all(map(to_do.is_for_shopping, lists)):
             return None
         action = {"what": "list", "do": "add", "items": [item], "about": about}
@@ -1637,14 +1654,29 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         if what == "list" and (items := action.get("items")):
             answer = await self._async_ask(
                 home,
-                f'"{text}" {join(items)}: {BUY}, {DO}, {DONE}, or {ELSE}?',
+                f'"{text}" {join(items)}: {BUY}, {DO}, {DONE}, {USED_UP}, {ATE}, or {ELSE}?',
                 needs_schema(),
             )
+            is_for, told = answer["answer"], bool(to_do.SAYS_DONE.search(text))
             # It takes "we have milk now" for something to add, until it is asked.
-            if answer["answer"] == DONE:
+            if is_for == DONE:
                 action["do"] = "remove"
-            action["about"] = to_do.TO_DO if answer["answer"] == DO else to_do.TO_BUY
-            return answer["answer"] != ELSE
+            elif told and is_for in (BUY, USED_UP):
+                action["do"] = "add"
+            action["about"] = to_do.TO_DO if is_for == DO else to_do.TO_BUY
+            # It still takes the popcorn of a movie night for something to buy.
+            action["asks"] = told and is_for == BUY and not to_do.SPENT.search(text)
+            # And "I talked to the plumber" for something they have to do.
+            if told and is_for == DO:
+                left = [i for i in items if to_do.was_done(i, text) is False]
+                is_for = DO if left else ELSE
+            if is_for == ELSE and action["do"] == "remove":
+                # "The library books are back" is about one of their lists.
+                others = Others(self.hass, home, action, text, None, here)
+                if await others.async_named_item():
+                    return True
+            home.only_told = told and is_for in (ELSE, ATE)
+            return is_for not in (ELSE, ATE)
         if what == "scene":
             # Nothing says what a scene does, except its name.
             if not home.hints_at(text, action.get("name") or ""):
