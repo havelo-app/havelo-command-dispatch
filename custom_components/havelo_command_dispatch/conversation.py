@@ -30,6 +30,7 @@ from .actions import (
     close_devices,
     drop_excepted,
     drop_left_alone,
+    drop_unasked_lights,
     exceptions,
     rooms_of,
     settle_conflicts,
@@ -1132,6 +1133,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 if wide and not found:
                     return CANNOT, False
                 found = settle_conflicts(drop_left_alone(home, found, text), text)
+                found = drop_unasked_lights(found, text)
                 if has_more_parts(text) and not is_question(text):
                     found = add_named(home, found, text)
                 wanted = await self._async_narrow(home, text, found)

@@ -620,6 +620,16 @@ def add_named(
     return [*actions, *missed]
 
 
+def drop_unasked_lights(
+    actions: list[dict[str, Any]], text: str
+) -> list[dict[str, Any]]:
+    """Drop the light that the AI turns on to get a room "nice and warm"."""
+    if kinds_in(text) or LIGHT_HINTS.search(text) or SAID_ON.search(text):
+        return actions
+    kept = [a for a in actions if (a["what"], a["do"]) != ("lights", "on")]
+    return kept if any(calls_for(text, action) for action in kept) else actions
+
+
 def settle_conflicts(actions: list[dict[str, Any]], text: str) -> list[dict[str, Any]]:
     """Drop an "off" the AI added next to the "on" the person asked for."""
     on, off = bool(SAID_ON.search(text)), bool(SAID_OFF.search(text))
