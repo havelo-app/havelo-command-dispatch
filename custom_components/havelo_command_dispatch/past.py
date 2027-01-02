@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import pairwise
 
+from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -60,6 +61,7 @@ WHICH_DOOR = re.compile(
     re.IGNORECASE,
 )
 
+SAYS_OPEN = re.compile(r"\b(open\w*|clos\w+|shut|ajar)\b", re.IGNORECASE)
 ANY_DOOR = re.compile(r"\b(doors?|gates?|locks|everything|place|up)\b", re.IGNORECASE)
 WHEN = set("locked unlocked last yesterday today morning evening tonight".split())
 
@@ -425,6 +427,41 @@ def show_locks(
     states = [state for state in states if state]
     home.show(states)
     return " ".join(f"{state.name} is {state.state}." for state in states)
+
+
+def only_lock(hass: HomeAssistant, home: Home, text: str) -> str:
+    """Say that a door can't be seen to open when only its lock is in the home.
+
+    The AI would answer with another door.
+    """
+    called = WHICH_DOOR.search(text)
+    if not called or LOCK.search(text) or not SAYS_OPEN.search(text):
+        return ""
+    if len(DOOR.findall(text)) > 1:
+        return ""
+    door = set(words(called[0]))
+
+    def is_it(device: Device) -> bool:
+        return door <= set(words(" ".join((device.name, *device.aliases)))) | {"door"}
+
+    locks = [lock for lock in home.locks if is_it(lock)]
+    if len(locks) != 1:
+        return ""
+    entities = er.async_get(hass)
+    entry = entities.async_get(locks[0].entity_id)
+    own = entry.device_id if entry else None
+    for state in hass.states.async_all(("binary_sensor", "cover")):
+        other = entities.async_get(state.entity_id)
+        if not _opens(state) or not async_should_expose(
+            hass, "conversation", state.entity_id
+        ):
+            continue
+        if own and other and other.device_id == own:
+            return ""
+        if door - {"door"} <= set(words(state.name)):
+            return ""
+    home.show([state := hass.states.get(locks[0].entity_id)])
+    return f"I can only see its lock. {state.name} is {state.state}."
 
 
 def _opens(state: State) -> bool:

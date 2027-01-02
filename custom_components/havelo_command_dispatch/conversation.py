@@ -145,7 +145,14 @@ from .over_time import (
     source_elsewhere,
     source_of,
 )
-from .past import ONLY_NOW, asks_past, async_add_time, each_named, show_locks
+from .past import (
+    ONLY_NOW,
+    asks_past,
+    async_add_time,
+    each_named,
+    only_lock,
+    show_locks,
+)
 from .periods import is_unread, past_period
 from .readings import (
     ALARM,
@@ -718,6 +725,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         now, before = dt_util.now(), home.shown
         home.shown, home.among, home.changed = {}, {}, False
         try:
+            if is_question(text) and (found := only_lock(self.hass, home, text)):
+                return found, False
             if missed := read_missed(home, text, now):
                 teller = Teller(self.hass, home, missed, text)
                 return await teller.async_answer(), False

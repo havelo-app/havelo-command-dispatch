@@ -23,7 +23,14 @@ NOT_SET = says(
     " That was {at}."
 )
 
+ONLY_LOCK = says("I can only see its lock. Front Door Lock is unlocked.")
+
 CHECKS = {
+    # It has no sensor, and the back door is another door.
+    "why is the front door open": ONLY_LOCK,
+    "is the front door open": ONLY_LOCK,
+    "who opened the front door": ONLY_LOCK,
+    "is the back door open": says("Back Door is open."),
     "why is the porch light on": MOTION,
     "why did the porch light turn on": MOTION,
     "how come the porch light is on": MOTION,
