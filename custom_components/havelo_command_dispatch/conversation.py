@@ -715,6 +715,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             extra["activity"] = home.activity
         if home.cause:
             extra["cause"] = home.cause
+        if home.music:
+            extra["music"] = home.music
         response.async_set_speech(speech, extra_data=extra or None)
         # Not async_set_states: Home Assistant can answer that with only a beep.
         response.async_set_results(

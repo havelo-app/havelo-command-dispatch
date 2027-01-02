@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from .cameras import PERSON, VEHICLE, Camera, Look
 from .forms import HAPPENED, OVERNIGHT, WHILE_AWAY
-from .home import ALARMS, COMMON, DOORS, GENERIC, OPENINGS, Home, words
+from .home import ALARMS, COMMON, DOORS, GENERIC, ON_IT, OPENINGS, Home, words
 from .looking_back import at_moment, draw_times, say_cut_off, say_did, say_often
 from .others import join
 from .over_time import DEAD, IS_OVER, Time, Watched, async_read, look_up_every
@@ -108,7 +108,6 @@ MOST_SAID = 3
 COMES_TO = set(
     "door gate porch driveway entrance entry entryway doorstep doorway stoop mailbox".split()
 )
-ON_IT = set("patio deck balcony terrace roof street stairs step".split())
 IN_IT = set(
     "yard backyard garage garden alley shed barn lawn pool hall hallway lobby foyer carport"
     " basement attic".split()

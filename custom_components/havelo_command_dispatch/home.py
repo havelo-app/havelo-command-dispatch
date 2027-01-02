@@ -49,6 +49,8 @@ COMMON = set(
 )
 # These end the names of rooms that have nothing in common.
 PLAIN_ENDS = COMMON | {"area", "floor", "side"}
+# These places are "on the patio", and not "in" it.
+ON_IT = set("patio deck balcony terrace roof street stairs step".split())
 # "Rain Gauge Today" isn't what someone means by "today".
 DAYS = {"today", "tomorrow", "yesterday"}
 # A word in more names than this doesn't point to one of them.
@@ -90,6 +92,15 @@ def words(text: str) -> list[str]:
         else word
         for word in re.findall(r"[a-z0-9]+", text.lower().replace("'", ""))
     ]
+
+
+def join(names: list[str], word: str = "and") -> str:
+    """Join names for speech."""
+    # One TV is often listed more than once under the same name.
+    names = list(dict.fromkeys(names))
+    return (
+        names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {word} {names[-1]}"
+    )
 
 
 def _inside(part: list[str], whole: list[str]) -> bool:
@@ -169,6 +180,8 @@ class Home:
         self.activity: dict[str, Any] = {}
         # And for why something changed.
         self.cause: dict[str, Any] = {}
+        # And for what plays, or played.
+        self.music: dict[str, Any] = {}
         # Each average or reading of the past that is said, to compare them.
         self.numbers: list[float] = []
         # What last happened, which way it went and when.

@@ -71,6 +71,7 @@ Say or type it your own way. These are examples, not fixed phrases.
 | **What happened while we were out** | Says who came by, what was open and if an alarm went off |
 | **Why is the hallway light on** | Names the automation, scene or person, and what set it off |
 | **Why didn't the porch light come on** | Says which automation should have, and what stopped it |
+| **What's playing** | Says which song, and where |
 | **Show me the backyard** | Shows the camera, in Havelo |
 | **Am I free tomorrow afternoon** | Lists what's on your calendars then |
 | **Set the thermostat to 72** | Asks which one, if there are several |

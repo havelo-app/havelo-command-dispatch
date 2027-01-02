@@ -38,7 +38,8 @@ from .forms import (
     UP,
     kinds_in,
 )
-from .home import Device, Home, words
+from .home import Device, Home, join, words
+from .music import PLAYING, is_tv, read_song, say_playing
 from .readings import find, other_kind, say
 from .weather import FORECASTS, Forecast, elsewhere
 
@@ -85,11 +86,6 @@ def _in_rooms(
     ]
 
 
-def is_tv(state: State) -> bool:
-    """Whether this is a TV rather than a speaker."""
-    return state.attributes.get("device_class") == "tv"
-
-
 def busy_players(
     hass: HomeAssistant, home: Home, action: dict[str, Any]
 ) -> list[State]:
@@ -97,8 +93,7 @@ def busy_players(
     return [
         state
         for state in _players(hass, home, action)
-        if state.state in ("playing", "buffering")
-        or (is_tv(state) and state.state in ("on", "paused"))
+        if state.state in PLAYING or (is_tv(state) and state.state in ("on", "paused"))
     ]
 
 
@@ -140,15 +135,6 @@ def the(rooms: list[str]) -> str:
     """Name rooms as in "the Kitchen and Office", but not "the Tom's Room"."""
     own = re.search(r"['’]s?\b", rooms[0])
     return join(rooms) if own else f"the {join(rooms)}"
-
-
-def join(names: list[str], word: str = "and") -> str:
-    """Join names for speech."""
-    # One TV is often listed more than once under the same name.
-    names = list(dict.fromkeys(names))
-    return (
-        names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {word} {names[-1]}"
-    )
 
 
 class Others:
@@ -438,7 +424,7 @@ class Others:
         if tv and not named:
             pool = [s for s in pool if is_tv(s)]
         thing = "TV" if tv else "speaker"
-        playing = [state for state in pool if state.state in ("playing", "buffering")]
+        playing = [state for state in pool if state.state in PLAYING]
         # "Pause the music" leaves the TV alone, unless only the TV is playing.
         if about_music(self.asked) and not named:
             playing = [state for state in playing if not is_tv(state)] or playing
@@ -452,19 +438,20 @@ class Others:
                 self.home.show(pool if named else playing)
                 if heard:
                     return Reply(" ".join(dict.fromkeys(heard)))
-            if not playing:
-                if named and pool:
-                    self.home.show(pool[:1])
-                    return Reply(f"{pool[0].name} is {pool[0].state}.")
-                return Reply(f"Nothing is playing{self._place}.")
-            self.home.show(playing[:4])
-            said = [
-                f"{state.attributes['media_title']} is playing on {state.name}."
-                if state.attributes.get("media_title")
-                else f"{state.name} is playing."
-                for state in playing
-            ]
-            return Reply(" ".join(list(dict.fromkeys(said))[:4]))
+            if tv and not playing:
+                # Many TVs only say that they are on.
+                playing = [
+                    state
+                    for state in pool
+                    if state.state == "on" and read_song(state.attributes, True)
+                ]
+            paused = [state for state in pool if state.state == "paused"]
+            if not playing and named and pool and not paused:
+                self.home.show(pool[:1])
+                return Reply(f"{pool[0].name} is {pool[0].state}.")
+            heard = say_playing(self.home, everything, playing, paused)
+            silent = "" if heard else f"Nothing is playing{self._place}."
+            return Reply(" ".join(filter(None, (silent, heard))))
         if self.do == "on" and rooms and not named:
             # One TV is often listed under several names, and one of them is on.
             on = [s for s in pool if is_tv(s) and s.state not in ("off", "standby")]
