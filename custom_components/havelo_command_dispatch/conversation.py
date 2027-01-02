@@ -1492,6 +1492,11 @@ class CommandDispatchAgent(conversation.ConversationEntity):
                 elif room == NO_ROOM and OUTDOORS.search(place):
                     where = []
                 elif room == NO_ROOM:
+                    # A hot tub isn't a room, and no thermostat heats it.
+                    if action["do"] != "check" and not await self._async_fits(
+                        home, text, action, here, place
+                    ):
+                        continue
                     raise _unknown(place)
                 else:
                     home.choices = [*where[:3], room]
@@ -1549,11 +1554,18 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         return speech, outcome.asks
 
     async def _async_fits(
-        self, home: Home, text: str, action: dict[str, Any], here: str | None
+        self,
+        home: Home,
+        text: str,
+        action: dict[str, Any],
+        here: str | None,
+        name: str = "",
     ) -> bool:
         """Whether the device the AI picked can do what the person asked."""
         what, where = action["what"], action.get("where") or []
-        if what in kinds_in(text) or MEANS.get(what, set()) & set(words(text)):
+        # The "hot" in the name of a hot tub says nothing about heating.
+        said = text.lower().replace(name, " ") if name else text
+        if what in kinds_in(said) or MEANS.get(what, set()) & set(words(said)):
             return True
         thing = THINGS.get(what)
         if what == "list" and (items := action.get("items")):
