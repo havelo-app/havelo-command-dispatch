@@ -235,6 +235,13 @@ async def start(which=HERE / "homes" / "celsius", ollama=OLLAMA, model=MODEL):
         sys.exit(f"The test home can't use the AI at {ollama}: {step['errors']}")
     post(f"{flows}/{flow['flow_id']}", {"model": model}, token)
     async with Socket(token) as home:
+        # Home Assistant adds its own list, with the name of one of the pretend lists.
+        for own in await home.send(type="config_entries/get", domain="shopping_list"):
+            await home.send(
+                type="config_entries/disable",
+                entry_id=own["entry_id"],
+                disabled_by="user",
+            )
         await home.service("finish", domain=DOMAIN)
         await asyncio.sleep(3)
         exposed = await home.send(type="homeassistant/expose_entity/list")
