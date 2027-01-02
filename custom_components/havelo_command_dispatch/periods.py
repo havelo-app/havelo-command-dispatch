@@ -150,6 +150,7 @@ IN_A_WHILE = re.compile(
 )
 # People say "at 3" about anything close to it.
 ABOUT_THEN = timedelta(minutes=30)
+JUST_NOW = timedelta(hours=4)
 
 
 @dataclass(frozen=True)
@@ -378,14 +379,27 @@ def _read(name: str, found: re.Match[str], now: datetime) -> Period | None:
     return _on_date(now, month, _nth(found))
 
 
+def _hours_of(period: Period, half: str | None) -> Period:
+    """Return where to look for a time of day, which for a night begins at 5 PM."""
+    days = (period.end.date() - period.start.date()).days
+    if days != 1 or period.end - period.start > timedelta(hours=12):
+        return period
+    # "At 7 last night" is in the evening, and "at 3 last night" before dawn.
+    dawn = _midnight(period.end, 0) + timedelta(hours=DAWN)
+    end = period.end if half else min(period.end, dawn)
+    return replace(period, start=period.start - timedelta(hours=3), end=end)
+
+
 def _moment(
     period: Period,
     clock: tuple[str | None, ...],
+    now: datetime,
     after: datetime | None = None,
     last: bool = False,
 ) -> datetime | None:
     """Find a time of day in a period. "At 3" is the 3 that is in it."""
     hour, minute, half, name = clock
+    period = _hours_of(period, half or name)
     if name:
         hours = [12] if name.lower() == "noon" else [0]
     else:
@@ -408,12 +422,15 @@ def _moment(
         and (after is None or moment > after)
     )
     if not (hour is None or half or last):
-        # Without AM or PM, 3 is in the afternoon and 9 in the morning.
-        fits.sort(key=lambda moment: not 7 <= moment.hour < 19)
+        # Without AM or PM, 3 is in the afternoon and 9 in the morning, unless it
+        # was 9 PM just now.
+        fits.sort(
+            key=lambda moment: (not now - moment < JUST_NOW, not 7 <= moment.hour < 19)
+        )
     return fits[-1 if last else 0] if fits else None
 
 
-def _narrow(period: Period, text: str) -> tuple[Period, str]:
+def _narrow(period: Period, text: str, now: datetime) -> tuple[Period, str]:
     """Take a time of day into account: "after 10 PM" or "between 2 and 4"."""
     text = re.sub(r"\s+([?.!,])", r"\1", " ".join(text.split()))
     if found := BETWEEN.search(text):
@@ -421,22 +438,24 @@ def _narrow(period: Period, text: str) -> tuple[Period, str]:
         # The half of the day is often said once: "between 2 and 4 PM".
         if clocks[6] and not clocks[2]:
             clocks = (*clocks[:2], clocks[6], *clocks[3:])
-        start = _moment(period, clocks[:4])
-        end = start and _moment(period, clocks[4:], start)
+        start = _moment(period, clocks[:4], now)
+        end = start and _moment(period, clocks[4:], now, start)
         if start and end:
             text = text[: found.start()] + text[found.end() :]
             return Period(start, end, "then", ""), text
         return period, text
     if not (found := AT_TIME.search(text)):
         return period, text
-    if not (moment := _moment(period, found.groups()[1:])):
+    if not (moment := _moment(period, found.groups()[1:], now)):
         return period, text
     rest = text[: found.start()] + text[found.end() :]
     how = found["how"].lower()
     if how in ("after", "since"):
         return Period(moment, period.end, period.said, period.label), rest
     if how in ("before", "until", "by"):
-        return Period(period.start, moment, period.said, period.label), rest
+        start = min(period.start, _hours_of(period, None).start)
+        start = period.start if moment > period.start else start
+        return Period(start, moment, period.said, period.label), rest
     return Period(period.start, period.end, period.said, period.label, moment), rest
 
 
@@ -479,16 +498,16 @@ def past_period(text: str, now: datetime) -> tuple[Period | None, str]:
             period = Period(period.start, now, said)
         if than := THAN.search(rest):
             rest = rest[: than.start("by" if than["by"] else "to")]
-        period, rest = _narrow(period, f"{rest} {after}")
+        period, rest = _narrow(period, f"{rest} {after}", now)
         return replace(period, than=bool(than)), rest
     # "At 3 AM" without a day is the last time it was 3 AM.
     today = Period(now - timedelta(days=1), now, "")
     if since := SINCE_TIME.search(text):
         # "Since 3" is the last time that it was 3.
-        if moment := _moment(today, since.groups(), last=True):
+        if moment := _moment(today, since.groups(), now, last=True):
             rest = f"{text[: since.start()]} {text[since.end() :]}"
             return Period(moment, now, f"since {say_clock(moment)}"), rest
-    period, rest = _narrow(today, text)
+    period, rest = _narrow(today, text, now)
     if not period.at:
         return None, whole
     day = _whole_day(now, (now.date() - period.at.date()).days)

@@ -36,6 +36,9 @@ from custom_components.havelo_command_dispatch.past import (  # noqa: E402
     find_change,
     wants_on,
 )
+from custom_components.havelo_command_dispatch.periods import (  # noqa: E402
+    past_period,
+)
 
 NOW = dt_util.utcnow()
 
@@ -280,6 +283,8 @@ DATES = {
     "did the gate open sunday the twenty-seventh": ("27 00:00", "28 00:00"),
     "did the gate open december 27th, 2026": ("27 00:00", "28 00:00"),
     "did the gate open between two and four yesterday": ("28 14:00", "28 16:00"),
+    "did the gate open between seven and nine last night": ("28 19:00", "28 21:00"),
+    "did the gate open before seven last night": ("28 17:00", "28 19:00"),
     "did the gate open after half past nine last night": ("28 21:30", "29 08:00"),
     "did the gate open since a quarter to eleven": ("29 10:45", "29 14:30"),
     "did the gate open since six thirty": ("29 06:30", "29 14:30"),
@@ -476,7 +481,30 @@ for (text, *numbers), wanted in THEN.items():
     right += (good := got == wanted)
     if not good:
         print("FAIL", text, numbers, "|", got, "not", wanted)
-tables = (COMPARED, THEN)
+# Without AM or PM, the day or the night says which half is meant, or that it was
+# just now.
+MOMENTS = {
+    ("at 8 last night", "29 14:30"): "28 20:00",
+    ("at 7 last night", "29 14:30"): "28 19:00",
+    ("at 3 last night", "29 14:30"): "29 03:00",
+    ("at noon yesterday", "29 14:30"): "28 12:00",
+    ("at midnight last night", "29 14:30"): "29 00:00",
+    ("at 6 AM last night", "29 14:30"): "29 06:00",
+    ("at 9 yesterday", "29 14:30"): "28 09:00",
+    ("at 3 yesterday", "29 14:30"): "28 15:00",
+    ("at 8", "29 20:35"): "29 20:00",
+    ("at 9", "29 20:35"): "29 09:00",
+    ("at 2", "29 14:30"): "29 14:00",
+}
+for (when, now), wanted in MOMENTS.items():
+    now = datetime.strptime(f"2026-12-{now}", "%Y-%m-%d %H:%M")
+    now = now.replace(tzinfo=dt_util.get_default_time_zone())
+    period, _ = past_period(f"was the gate open {when}", now)
+    got = period and period.at and f"{period.at:%d %H:%M}"
+    right += (good := got == wanted)
+    if not good:
+        print("FAIL", when, "|", got, "not", wanted)
+tables = (COMPARED, THEN, MOMENTS)
 tables += (CASES, TEXTS, WANTED, TIMES, TRIPS, WHILE_OUT, NAMED, UP_LATE, QUESTIONS)
 total = sum(map(len, tables)) + 1
 print(f"=== {right} of {total} about the past")
