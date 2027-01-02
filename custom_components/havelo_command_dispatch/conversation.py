@@ -5,6 +5,7 @@ import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
+from datetime import datetime
 from functools import partial
 from typing import Any
 
@@ -115,6 +116,7 @@ from .forms import (
     which_schema,
 )
 from .happened import (
+    ASLEEP,
     UNSURE,
     Teller,
     async_find_trip,
@@ -157,7 +159,7 @@ from .past import (
     show_locks,
     wants_on,
 )
-from .periods import is_unread, past_period
+from .periods import is_during, is_unread, past_period
 from .readings import (
     ALARM,
     FULL,
@@ -262,6 +264,7 @@ ROOM_DONE = re.compile(r"(Turned (?:on|off)) the (?:lights|fans)")
 CANNOT_REST = "I can't do the rest yet."
 # "Warm up the car" doesn't need to know which room that is.
 VEHICLES = set(words("car truck van suv vehicle motorcycle"))
+NO_CLOCK = "I don't know when that was. Ask with the time, like from 9 AM to 5 PM."
 # What can be turned off right after asking which of them are on.
 KIND_NAMES = {*KINDS.values(), "TV or speaker", "humidifier", "thermostat"}
 NONSENSE = (
@@ -422,6 +425,13 @@ def _asks_how_it_was(home: Home, text: str, away: bool = False) -> Asked | None:
         named=bool(find(home, text)),
         away=away,
     )
+
+
+def _names_other_time(text: str, now: datetime) -> bool:
+    """Whether "during my shift" says when, which no one knows here."""
+    if not is_question(text) or ASLEEP.search(text) or without_trip(text, now)[1]:
+        return False
+    return is_during(past_period(text, now)[1])
 
 
 def _two_days(asked: Asked) -> tuple[Asked, Asked] | None:
@@ -735,7 +745,12 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         try:
             if is_question(text) and (found := only_lock(self.hass, home, text)):
                 return found, False
-            if missed := read_missed(home, text, now):
+            missed = read_missed(home, text, now)
+            asked = None if missed else _asks_how_it_was(home, text)
+            looks_back = missed or asked or HAPPENED.search(text)
+            if looks_back and _names_other_time(text, now):
+                return NO_CLOCK, False
+            if missed:
                 teller = Teller(self.hass, home, missed, text)
                 return await teller.async_answer(), False
             if found := await self._async_while_out(home, text, user_input):
@@ -766,7 +781,7 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             if why and (found := await self._async_reason(home, why, user_input)):
                 return found
             asks_it = is_question(text) or not COMMANDS.search(text)
-            if (asked := _asks_how_it_was(home, text)) and not asks_calendar(text):
+            if asked and not asks_calendar(text):
                 return await self._async_look_back(home, asked, user_input)
             if found := self._compare_now(home, text, user_input):
                 return found, False

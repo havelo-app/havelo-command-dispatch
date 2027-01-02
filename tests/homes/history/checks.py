@@ -152,6 +152,11 @@ CHECKS = {
     ),
     "did the front door open and close yesterday": says("^Yes, 4 times, last at"),
     "how often did the front door open and close yesterday": is_said("4 times."),
+    # No one knows when that was, and all of the day isn't an answer.
+    "what happened yesterday during my shift": says("^I don't know when that was"),
+    "did the front door open during my shift yesterday": says(
+        "^I don't know when that was"
+    ),
     "what was the humidity in the basement versus the nursery yesterday": says(
         "^The Basement was between 57%", r"The Nursery was between .* on average\.$"
     ),

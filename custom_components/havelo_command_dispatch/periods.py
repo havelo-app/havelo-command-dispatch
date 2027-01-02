@@ -120,6 +120,10 @@ UNREAD = re.compile(
     r"|\b\d{1,2}/\d{1,2}\b|\bon the \d{1,2}(?:st|nd|rd|th)\W*$",
     re.IGNORECASE,
 )
+# "During my shift" and "while the movie was on" say when, but not to a clock.
+DURING = re.compile(
+    r"\b(?:during|throughout|while)\b(?! (?:the )?(?:day|night)\b)", re.IGNORECASE
+)
 CALENDAR = re.compile(r"\blast (week|month)\b", re.IGNORECASE)
 # "In the last week" is the past seven days, "last week" is the one before this one.
 ROLLS = re.compile(r"\b(the|this) (last|past)\b|\bpast\b", re.IGNORECASE)
@@ -192,6 +196,11 @@ def around(period: Period, now: datetime) -> Period:
 def is_unread(rest: str) -> bool:
     """Whether what is left of a question still says when."""
     return bool(UNREAD.search(rest))
+
+
+def is_during(rest: str) -> bool:
+    """Whether what is left of a question is about the time of something else."""
+    return bool(DURING.search(rest))
 
 
 def say_date(when: datetime, now: datetime) -> str:
