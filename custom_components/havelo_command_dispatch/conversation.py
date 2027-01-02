@@ -37,7 +37,7 @@ from .actions import (
 )
 from .cameras import PERSON
 from .comings import async_say_comings, say_who_is_home
-from .comparing import compare, compare_with_then, way_of
+from .comparing import WORDS, compare, compare_with_then, way_of
 from .const import CONF_MODEL, CONF_URL
 from .forms import (
     ACTIVITY,
@@ -124,6 +124,7 @@ from .looking_back import (
     async_answer_number,
     async_answer_times,
     async_draw_last,
+    say_amount,
 )
 from .ollama import NonsenseError, async_chat, async_unload
 from .others import Others, about_music, busy_players, is_tv, join, the
@@ -403,6 +404,20 @@ def _asks_how_it_was(home: Home, text: str, away: bool = False) -> Asked | None:
         inside=bool(home.rooms_in(text) or home.rooms_called(text)),
         named=bool(find(home, text)),
         away=away,
+    )
+
+
+def _two_days(asked: Asked) -> tuple[Asked, Asked] | None:
+    """Return both days of "how does today compare to yesterday"."""
+    other = asked.period
+    if not other or not other.than or way_of(asked.text):
+        return None
+    period, about = past_period(asked.about, dt_util.now())
+    if not period or period.at or period.start == other.start:
+        return None
+    return (
+        replace(asked, about=about, period=period),
+        replace(asked, about=about, period=replace(other, than=False)),
     )
 
 
@@ -806,7 +821,12 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         self, home: Home, asked: Asked, user_input: conversation.ConversationInput
     ) -> tuple[str, bool]:
         """Answer how something was, from its history."""
-        text = asked.about
+        text, days = asked.about, _two_days(asked)
+        if (
+            days
+            and len(found := self._sources(home, days[0].about, user_input)[0]) == 1
+        ):
+            return await self._async_compare_days(home, found[0], *days), False
         speech, (sources, missing) = "", self._sources(home, text, user_input)
         if not sources:
             if several := each_named(self.hass, home, text):
@@ -942,6 +962,29 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             return found, f"I can't find a {measure} sensor in {the(without)}."
         lost = compares_with_other(home, text, rooms)
         return found, "I don't know what to compare it with." if lost else ""
+
+    async def _async_compare_days(
+        self, home: Home, source: Source, one: Asked, other: Asked
+    ) -> str:
+        """Answer "how does today compare to yesterday in the nursery"."""
+        home.show([source.state])
+        home.numbers = []
+        said = [
+            await async_answer_number(self.hass, home, asked, source, alone=True)
+            for asked in (one, other)
+        ]
+        if len(home.numbers) < 2:
+            return " ".join(dict.fromkeys(said))
+        ahead = home.numbers[0] - home.numbers[1]
+        measure = "humidity" if source.unit == "%" else "temperature"
+        by = say_amount(abs(ahead), source.unit)
+        lead = f"{by} {WORDS[measure][1 if ahead > 0 else -1]}" if ahead else "The same"
+        when = [asked.period.said for asked in (one, other)]
+        parts = [
+            f"{text.removesuffix('.')} {day}."
+            for text, day in zip(said, when, strict=True)
+        ]
+        return " ".join((f"{lead} on average.", *parts))
 
     async def _async_act(
         self, home: Home, text: str, user_input: conversation.ConversationInput

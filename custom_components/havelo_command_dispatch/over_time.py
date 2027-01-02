@@ -174,14 +174,14 @@ class Source:
 
 def _asks_reading(text: str, period: Period, named: bool, inside: bool) -> bool:
     """Whether they ask for a number, in whatever words."""
-    asks = is_question(text)
+    asks = is_question(text) or bool(COMPARES.search(text))
     # "How did the den compare to the attic" is about how warm they were.
     named = named or bool(inside and COMPARES.search(text))
     if not (measure_of(text) or (asks and (named or TOTAL.search(text)))):
         return False
     if period.than and not asks:
         # "The same temperature as last night" is something to do.
-        return bool(COMPARES.search(text))
+        return False
     return asks or bool(SPEAKS_OF.search(text))
 
 

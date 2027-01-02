@@ -109,7 +109,7 @@ FORMS = {
 SINCE = re.compile(r"\b(ever )?since $", re.IGNORECASE)
 # "Is it warmer than last night" and "compare it to yesterday" are also about now.
 THAN = re.compile(
-    r"(?P<by>\b(?:than|as|versus|vs\.?|compared? (?:to|with))(?: (?:it|they) (?:was|were))? )$"
+    r"(?P<by>\b(?:than|as|versus|vs\.?|compared (?:to|with))(?: (?:it|they) (?:was|were))? )$"
     r"|\bcompare\b.*(?P<to>\b(?:to|with) )$",
     re.IGNORECASE,
 )

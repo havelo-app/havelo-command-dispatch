@@ -142,6 +142,14 @@ CHECKS = {
     "how does the nursery compare to outside today": says(
         "^The Nursery was between .* on average", r"It was between .* °F outside"
     ),
+    "how does today compare to yesterday in the nursery": says(
+        r"^[\d.]+ °F (warmer|cooler) on average\. Between .* on average today\."
+        r" Between 66\.4 and 71\.2 °F, and .* on average yesterday\.$"
+    ),
+    "compare today with yesterday in the den": says("on average today", "yesterday"),
+    "how does the nursery compare to yesterday": says(
+        r"^It's 70\.6 °F now\. It was between 66\.4 and 71\.2 °F"
+    ),
     "what was the humidity in the basement versus the nursery yesterday": says(
         "^The Basement was between 57%", r"The Nursery was between .* on average\.$"
     ),
@@ -254,6 +262,9 @@ DRAWN = {
     ),
     "how cold did the nursery get last night": lambda h: (
         h[0]["marks"] == ["low"] and h[0]["low"]["value"] == 66.4
+    ),
+    "how does today compare to yesterday in the nursery": lambda h: (
+        [one["label"] for one in h] == ["Today", "Yesterday"]
     ),
     # Two rooms are only drawn together when these are the same.
     "how is the nursery temperature compared to the den temperature last night": (
