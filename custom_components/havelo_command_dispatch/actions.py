@@ -801,6 +801,8 @@ def _plan(
         do, percent = "on" if do == "set" else do, None
     if do == "set" and percent is None:
         return "To what percent?"
+    if home.only is not None:
+        devices = [d for d in devices if d.entity_id in home.only]
     states = [s for d in devices if (s := hass.states.get(d.entity_id))]
     if kind == "shades" and do != "check" and percent is None and moves_slightly(text):
         step = 10 if re.search(r"\b(crack|inch)\b", text, re.IGNORECASE) else 25

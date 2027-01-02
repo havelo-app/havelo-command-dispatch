@@ -10,6 +10,10 @@ def says(form):
     return lambda c, s: not c and re.fullmatch(form.replace("{at}", AT), s)
 
 
+def is_off(changes):
+    return all(new["state"] == "off" for _, new in changes.values())
+
+
 MOTION = says(
     "“Hallway motion” turned it on {at}, when there was motion in the Hallway."
 )
@@ -31,6 +35,9 @@ CHECKS = {
     "is the front door open": ONLY_LOCK,
     "who opened the front door": ONLY_LOCK,
     "is the back door open": says("Back Door is open."),
+    "which doors are open and close them": says(
+        "Back Door is open. I can't open, close or lock doors."
+    ),
     "why is the porch light on": MOTION,
     "why did the porch light turn on": MOTION,
     "how come the porch light is on": MOTION,
@@ -100,4 +107,12 @@ CHECKS = {
     ("turn on the reading lamp", "who turned on the reading lamp"): (
         lambda c, s: len(c) == 1 and re.fullmatch(f"You did, {AT}.", s)
     ),
+    # These come last, as they change who turned them on.
+    "which lights are on and turn them off": lambda c, s: (
+        s.startswith("9 lights are on") and is_off(c) and len(c) == 9
+    ),
+    "is the porch light on? if so, turn it off": lambda c, s: (
+        list(c) == ["light.porch"] and is_off(c)
+    ),
+    "is the attic light on and turn it off": says(".*[Oo]ff.*"),
 }

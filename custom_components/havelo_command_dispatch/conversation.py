@@ -61,6 +61,7 @@ from .forms import (
     FROM_YOU,
     HAPPENED,
     MEANS,
+    MOVES_DOOR,
     NO_ROOM,
     NONE_OF_THESE,
     PICK,
@@ -81,6 +82,7 @@ from .forms import (
     asks_ahead,
     asks_calendar,
     asks_something,
+    asks_then_does,
     asks_weather,
     changes_calendar,
     fits_schema,
@@ -150,8 +152,10 @@ from .past import (
     asks_past,
     async_add_time,
     each_named,
+    is_on,
     only_lock,
     show_locks,
+    wants_on,
 )
 from .periods import is_unread, past_period
 from .readings import (
@@ -258,6 +262,8 @@ ROOM_DONE = re.compile(r"(Turned (?:on|off)) the (?:lights|fans)")
 CANNOT_REST = "I can't do the rest yet."
 # "Warm up the car" doesn't need to know which room that is.
 VEHICLES = set(words("car truck van suv vehicle motorcycle"))
+# What can be turned off right after asking which of them are on.
+KIND_NAMES = {*KINDS.values(), "TV or speaker", "humidifier", "thermostat"}
 NONSENSE = (
     "The AI stopped making sense, so I'm restarting it. Ask me again in a minute."
 )
@@ -722,6 +728,8 @@ class CommandDispatchAgent(conversation.ConversationEntity):
             parts = questions(text, dt_util.now())
         if len(parts) > 1:
             return await self._async_each(home, parts, user_input)
+        if both := asks_then_does(text):
+            return await self._async_ask_then_do(home, *both, user_input)
         now, before = dt_util.now(), home.shown
         home.shown, home.among, home.changed = {}, {}, False
         try:
@@ -789,6 +797,38 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         finally:
             home.shown = before | home.shown
         return speech, asks
+
+    async def _async_ask_then_do(
+        self,
+        home: Home,
+        question: str,
+        command: str,
+        user_input: conversation.ConversationInput,
+    ) -> tuple[str, bool]:
+        """Answer "which lights are on", and turn off the ones that are."""
+        speech, asks = await self._async_answer(home, question, user_input)
+        found = [
+            state
+            for state in home.shown.values()
+            if wants_on(state, question) in (None, is_on(state))
+        ]
+        kinds = {DOMAIN_KINDS.get(state.domain, "") for state in found}
+        if asks or not found:
+            return speech, asks
+        if not kinds <= KIND_NAMES:
+            return (
+                f"{speech} {NO_DOORS if MOVES_DOOR.search(command) else CANNOT}",
+                False,
+            )
+        names = [f"the {state.name}" for state in found]
+        what = names[0] if len(names) == 1 else f"the {join(sorted(kinds))}"
+        home.only = set(home.shown) & {state.entity_id for state in found}
+        try:
+            command = POINTS_BACK.sub(lambda _: what, command, count=1)
+            done, asks = await self._async_answer(home, command, user_input)
+        finally:
+            home.only = None
+        return f"{speech} {done}", asks
 
     def _show_locks(self, home: Home, text: str) -> str:
         """Say whether what they ask about is locked, if that is a door or a car."""

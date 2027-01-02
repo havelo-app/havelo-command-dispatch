@@ -134,6 +134,12 @@ WHEN_IT_WAS = re.compile(
     re.IGNORECASE,
 )
 JOINED = re.compile(r"\s*(?:[,;]|\b(?:and|then|also|plus)\b)\s*", re.IGNORECASE)
+# Where the thing to do begins: "is the lamp on? If so, turn it off".
+ASK_THEN_DO = re.compile(
+    r"\s*(?:[,;?.]\s*(?:and |then |if (?:so|yes|it is|they are)\b,? ?)*|\b(?:and|then)\b(?: then)?)\s*"
+    rf"(?=(?:please |just )*{COMMANDS.pattern})",
+    re.IGNORECASE,
+)
 HOW_WARM = re.compile(
     r"\bhow (warm|cold|hot|cool|humid|damp|dry) (is|are) (the|my|our) "
     r"(?!(house|home|weather|air|heat(ing)?|temperature|place|room)\b)\w+",
@@ -934,6 +940,16 @@ def _finishes(question: str, part: str) -> bool:
     whole = any(p.search(question) for p in (STATE_WORDS, MOVES_DOOR, IS_LOCKED))
     names_one = kinds_in(question) or DOOR.search(question)
     return bool((names_one and not whole) or THE_OTHER.search(part))
+
+
+def asks_then_does(text: str) -> tuple[str, str] | None:
+    """Split "which lights are on, and turn them off" into what it asks and does."""
+    if not (found := ASK_THEN_DO.search(text)):
+        return None
+    question, command = text[: found.start()], text[found.end() :]
+    if not _asks(question) or not _commands(command):
+        return None
+    return (question, command) if POINTS_BACK.search(command) else None
 
 
 def questions_and_commands(home: Home, text: str) -> list[str]:

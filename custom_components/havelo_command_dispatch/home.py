@@ -157,6 +157,8 @@ class Home:
         self.asker: str | None = None
         # What they want in plain words, for when the answer to a question comes.
         self.restated = ""
+        # The only devices to change, when those were just asked about.
+        self.only: set[str] | None = None
         # What an app needs to draw what the answer says about the past.
         self.history: list[dict[str, Any]] = []
         # The same for what happened in the whole home.
