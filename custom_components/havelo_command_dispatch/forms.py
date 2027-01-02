@@ -479,6 +479,10 @@ IS_LOCKED = re.compile(r"\b(un)?locked\b", re.IGNORECASE)
 THE_OTHER = re.compile(
     r"^\W*(the|my|our|both|all)\b|\b(last|first|yesterday)\b", re.IGNORECASE
 )
+# "Did the door open and close" is one question.
+DID = re.compile(
+    r"^\W*(did|has|have|had|when did|how (often|many times) (did|has|have))\b", re.I
+)
 POINTS_BACK = re.compile(r"\b(it|them|they|that|those|these|this|one|ones)\b", re.I)
 NAMED_THING = re.compile(
     r"\b(?:the|my|our|his|her|their|\w+['’]s) (?:(?:last|next|first|other|only|same) )?(\w+)",
@@ -908,12 +912,20 @@ def tells(part: str) -> bool:
     return not named
 
 
+def _is_only_verb(part: str) -> bool:
+    """Whether this names nothing to do it to: "close yesterday", not "close it"."""
+    names = kinds_in(part) or DOOR.search(part) or SAYS_WINDOW.search(part)
+    return not (names or POINTS_BACK.search(part) or NAMED_THING.search(part))
+
+
 def _finishes(question: str, part: str) -> bool:
     """Whether a part without a verb is the rest of a question.
 
     "Is the lamp and the hall light on" asks about both. "Is it warm, and lights off"
     is a question and something to do.
     """
+    if DID.search(question) and _is_only_verb(part):
+        return True
     if not (IS_SO.search(question) or WHEN_DID.search(question)):
         return False
     if tells(part):

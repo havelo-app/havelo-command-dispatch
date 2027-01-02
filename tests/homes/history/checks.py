@@ -150,6 +150,8 @@ CHECKS = {
     "how does the nursery compare to yesterday": says(
         r"^It's 70\.6 °F now\. It was between 66\.4 and 71\.2 °F"
     ),
+    "did the front door open and close yesterday": says("^Yes, 4 times, last at"),
+    "how often did the front door open and close yesterday": is_said("4 times."),
     "what was the humidity in the basement versus the nursery yesterday": says(
         "^The Basement was between 57%", r"The Nursery was between .* on average\.$"
     ),
