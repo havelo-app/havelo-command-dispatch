@@ -63,6 +63,7 @@ from .forms import (
     NO_ROOM,
     NONE_OF_THESE,
     PICK,
+    POINTS_BACK,
     READING,
     ROOM,
     SHOWS,
@@ -247,6 +248,8 @@ AROUND_A_NAME = set(
 NO_DOORS = "I can't open, close or lock doors."
 ROOM_DONE = re.compile(r"(Turned (?:on|off)) the (?:lights|fans)")
 CANNOT_REST = "I can't do the rest yet."
+# "Warm up the car" doesn't need to know which room that is.
+VEHICLES = set(words("car truck van suv vehicle motorcycle"))
 NONSENSE = (
     "The AI stopped making sense, so I'm restarting it. Ask me again in a minute."
 )
@@ -453,6 +456,15 @@ def _resumes_media(text: str) -> bool:
     )
 
 
+OWN_SUBJECT = re.compile(
+    r"\S\W+(?:i|we|he|she|they|there)(?:['’]\w+)? \w+|\b(?:i|we|he|she|they|it|there)['’]\w+\b",
+    re.IGNORECASE,
+)
+IN_A_TIME = re.compile(
+    r"\b(?:in|after)\b(?=[^,;.]*\b(?:second|minute|hour)s?\b)", re.IGNORECASE
+)
+THOUGHTS = re.compile(r"[,;.]|\b(?:because|since|so|as|before)\b", re.IGNORECASE)
+POLITE = re.compile(r"\b(please|thanks|thank|you|okay)\b", re.IGNORECASE)
 LIST_SENTENCES = {
     "HassListAddItem": "add",
     "HassShoppingListAddItem": "add",
@@ -462,11 +474,24 @@ LIST_SENTENCES = {
 MORE_ITEMS = re.compile(r"[,&+]|\b(and|plus)\b", re.IGNORECASE)
 
 
+def _tells_when(home: Home, before: str) -> bool:
+    """Whether a time belongs to something else: "warm up the car, we leave in ten minutes"."""
+    if OWN_SUBJECT.search(before):
+        return True
+    *command, last = [part for part in THOUGHTS.split(before) if part.strip()] or [""]
+    if not command or len(words(last)) < 2 or POLITE.search(last):
+        return False
+    about_home = kinds_in(last) or home.rooms_in(last) or POINTS_BACK.search(last)
+    return not (about_home or COMMANDS.search(last) or ALL_OF_IT.search(last))
+
+
 def _is_left_to_us(
     home: Home, text: str, listed: list[dict[str, Any]], result: Any
 ) -> bool:
     """Skip what Home Assistant leaves to other AI agents, and what it misreads."""
     name = result.intent.name
+    if "conversation_command" in result.entities:
+        return _tells_when(home, IN_A_TIME.split(text)[0])
     # It adds what is on the list already once more, and "milk and eggs" as one thing.
     if (do := LIST_SENTENCES.get(name)) and home.has("todo"):
         said = {key: str(slot.value) for key, slot in result.entities.items()}
@@ -1437,10 +1462,15 @@ class CommandDispatchAgent(conversation.ConversationEntity):
         some other room. Returns what is left to do.
         """
         found = []
+        of_car = VEHICLES & set(words(text)) and not ALL_OF_IT.search(text)
         for action in actions:
             where = action.get("where") or []
             if is_one(action):
                 found.append(action)
+                continue
+            # A car isn't warmed up with the thermostat of a room.
+            apart = {*kinds_in(text), "list", WEATHER, CALENDAR}
+            if of_car and action["what"] not in apart:
                 continue
             guessed = where and not home.rooms_in(text)
             guessed = guessed and not any(home.points_to(text, room) for room in where)

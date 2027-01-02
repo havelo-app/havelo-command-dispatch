@@ -256,6 +256,16 @@ CHECKS = {
     "show me the backyard": is_said("Here's the backyard."),
     "what's going on in the backyard": is_said("Here's the backyard."),
     "turn on the kitchen light": lambda c, s: list(c) == ["light.kitchen"],
+    # The time is when they leave, not when to start.
+    "warm up the car, we leave in ten minutes": is_said("I can't do that yet."),
+    "turn on the kitchen lights, guests arrive in ten minutes": (
+        lambda c, s: list(c) == ["light.kitchen"]
+    ),
+    "turn on the kitchen lights because I have to go in ten minutes": (
+        lambda c, s: list(c) == ["light.kitchen"]
+    ),
+    "turn on the kitchen lights in ten minutes": says("in ten minutes"),
+    "turn on the kitchen lights please, in ten minutes": says("in ten minutes"),
     "what happened to the dinosaurs": says("(?i)dinosaur|asteroid|extinct|million"),
 }
 
